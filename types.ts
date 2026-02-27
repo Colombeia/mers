@@ -1,0 +1,178 @@
+export type DateString = string;
+
+export enum UserRole {
+  GUEST = "GUEST",
+  HOST = "HOST",
+  ADMIN = "ADMIN",
+  SUPERADMIN = "SUPERADMIN",
+}
+
+export enum AmenityStatus {
+  YES = "YES",
+  NO = "NO",
+  UNSPECIFIED = "UNSPECIFIED",
+}
+
+export enum PaymentMethod {
+  PAGO_MOVIL = "PAGO_MOVIL",
+  ZELLE = "ZELLE",
+  ZILLI = "ZILLI",
+  TARJETA_INTERNACIONAL = "TARJETA_INTERNACIONAL",
+  TRANSFERENCIA_BANCARIA = "TRANSFERENCIA_BANCARIA",
+}
+
+export enum PaymentStatus {
+  PENDING = "PENDING",
+  CONFIRMED = "CONFIRMED",
+  REJECTED = "REJECTED",
+  CANCELLED = "CANCELLED",
+}
+
+export enum ReservationStatus {
+  PENDING = "PENDING",
+  CONFIRMED = "CONFIRMED",
+  CANCELLED = "CANCELLED",
+  COMPLETED = "COMPLETED",
+}
+
+export interface User {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  profileImage?: string | null;
+  phoneNumber?: string | null;
+  role: UserRole;
+}
+
+export interface Home {
+  id: string;
+  title?: string | null;
+  description?: string | null;
+  guests?: string | null;
+  bedrooms?: string | null;
+  bathrooms?: string | null;
+  country?: string | null;
+  municipality?: string | null;
+  exactAddress?: string | null;
+  checkInTime?: string | null;
+  contactNumber?: string | null;
+  photo?: string | null;
+  price?: number | null;
+  categoryName?: string | null;
+  addedCategory: boolean;
+  addedDescription: boolean;
+  addedAmenities: boolean;
+  addedLocation: boolean;
+  createdAt: DateString;
+  userId?: string | null;
+}
+
+export interface AmenityCategory {
+  id: string;
+  name: string;
+  order?: number | null;
+  isActive: boolean;
+  createdAt: DateString;
+}
+
+export interface Amenity {
+  id: string;
+  name: string;
+  iconKey: string;
+  iconUrl?: string | null;
+  isActive: boolean;
+  categoryId?: string | null;
+  createdAt: DateString;
+}
+
+export interface HomeAmenity {
+  id: string;
+  status: AmenityStatus;
+  homeId?: string | null;
+  amenityId?: string | null;
+  createdAt: DateString;
+}
+
+export interface Favorite {
+  id: string;
+  userId?: string | null;
+  homeId?: string | null;
+  createAt: DateString;
+}
+
+export interface Reservation {
+  id: string;
+  startDate: DateString;
+  endDate: DateString;
+  nights: number;
+  totalAmount: number;
+  status: ReservationStatus;
+  createdAt: DateString;
+  userId?: string | null;
+  homeId?: string | null;
+}
+
+export interface Payment {
+  id: string;
+  amount: number;
+  serviceFee: number;
+  subtotal: number;
+  paymentMethod: PaymentMethod;
+  status: PaymentStatus;
+  bankName?: string | null;
+  phoneNumber?: string | null;
+  cedula?: string | null;
+  referenceNumber?: string | null;
+  emisorBank?: string | null;
+  paymentDetails?: Record<string, unknown> | null;
+  createdAt: DateString;
+  confirmedAt?: DateString | null;
+  reservationId?: string | null;
+}
+
+export interface Review {
+  id: string;
+  rating: number;
+  comment: string;
+  stayStartDate?: DateString | null;
+  stayEndDate?: DateString | null;
+  hostReply?: string | null;
+  hostReplyAt?: DateString | null;
+  createdAt: DateString;
+  homeId?: string | null;
+  userId?: string | null;
+  reservationId?: string | null;
+}
+
+export interface AuditLog {
+  id: string;
+  action: string;
+  userId: string;
+  details?: Record<string, unknown> | null;
+  ip?: string | null;
+  userAgent?: string | null;
+  createdAt: DateString;
+}
+
+export interface NotificationPreferences {
+  id: string;
+  userId: string;
+  emailOnReservation: boolean;
+  emailOnReview: boolean;
+  emailOnMessage: boolean;
+  emailOnPayment: boolean;
+  smsNotifications: boolean;
+  createdAt: DateString;
+  updatedAt: DateString;
+}
+
+export interface Message {
+  id: string;
+  content: string;
+  createdAt: DateString;
+  isRead: boolean;
+  readAt?: DateString | null;
+  senderId: string;
+  recipientId: string;
+}
