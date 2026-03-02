@@ -2,94 +2,236 @@ import { StatusBar } from "expo-status-bar";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, View, StyleSheet } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import React, { useState, useEffect } from "react";
+import { ActivityIndicator, View } from "react-native";
 import { supabase } from "./lib/supabase";
+import { UserRole } from "./types";
+
+// Auth Screens
+import WelcomeScreen from "./screens/WelcomeScreen";
 import LoginScreen from "./screens/LoginScreen";
-import HomeScreen from "./screens/HomeScreen";
-import HomeDetailScreen from "./screens/HomeDetailScreen";
-import FavoritesScreen from "./screens/FavoritesScreen";
-import SearchScreen from "./screens/SearchScreen";
-import ReservationsScreen from "./screens/ReservationsScreen";
+import RegisterScreen from "./screens/RegisterScreen";
+
+// Dashboard Screens
+import GuestDashboardScreen from "./screens/GuestDashboardScreen";
+import HostDashboardScreen from "./screens/HostDashboardScreen";
+import AdminDashboardScreen from "./screens/AdminDashboardScreen";
+import BanerDashboardScreen from "./screens/BanerDashboardScreen";
+
+// Shared Screens
 import ProfileScreen from "./screens/ProfileScreen";
+import HomeScreen from "./screens/HomeScreen";
+import SearchScreen from "./screens/SearchScreen";
+import FavoritesScreen from "./screens/FavoritesScreen";
+import ReservationsScreen from "./screens/ReservationsScreen";
+import HomeDetailScreen from "./screens/HomeDetailScreen";
+import CheckoutScreen from "./screens/CheckoutScreen";
+import ReservationDetailScreen from "./screens/ReservationDetailScreen";
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function TabNavigator() {
+// Stack de Inicio para Huéspedes (permite navegar a detalle)
+function GuestHomeStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="GuestDashboard" component={GuestDashboardScreen} />
+      <Stack.Screen 
+        name="HomeDetail" 
+        component={HomeDetailScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Checkout"
+        component={CheckoutScreen}
+        options={{ headerShown: false }}
+      />
+    </Stack.Navigator>
+  );
+}
+
+function ReservationsStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="ReservationsList" component={ReservationsScreen} />
+      <Stack.Screen name="ReservationDetail" component={ReservationDetailScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function FavoritesStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="FavoritesList" component={FavoritesScreen} />
+      <Stack.Screen name="HomeDetail" component={HomeDetailScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ headerShown: false }} />
+    </Stack.Navigator>
+  );
+}
+
+// Navegación para Huéspedes (GUEST)
+function GuestTabs() {
   return (
     <Tab.Navigator
       screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          borderTopWidth: 1,
-          borderTopColor: "#e2e8f0",
-          paddingVertical: 8,
-          paddingBottom: 12,
-          paddingTop: 4,
-        },
         tabBarActiveTintColor: "#ea580c",
         tabBarInactiveTintColor: "#94a3b8",
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: "500",
-          marginTop: 4,
-        },
+        headerShown: true,
+        headerStyle: { backgroundColor: "#ffffff" },
+        headerTintColor: "#1e293b",
       }}
     >
       <Tab.Screen
-        name="HomeTab"
-        component={HomeScreen}
+        name="Inicio"
+        component={GuestHomeStack}
         options={{
-          title: "Inicio",
-          tabBarLabel: "Inicio",
-          tabBarIcon: ({ color }) => (
-            <Feather name="home" size={24} color={color} />
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="home" size={size} color={color} />
           ),
         }}
       />
       <Tab.Screen
-        name="Favorites"
-        component={FavoritesScreen}
-        options={{
-          title: "Favoritos",
-          tabBarLabel: "Favoritos",
-          tabBarIcon: ({ color }) => (
-            <Feather name="heart" size={24} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Search"
+        name="Buscar"
         component={SearchScreen}
         options={{
-          title: "Buscar",
-          tabBarLabel: "Buscar",
-          tabBarIcon: ({ color }) => (
-            <Feather name="search" size={24} color={color} />
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="search" size={size} color={color} />
           ),
         }}
       />
       <Tab.Screen
-        name="Reservations"
-        component={ReservationsScreen}
+        name="Favoritos"
+        component={FavoritesStack}
         options={{
-          title: "Reservas",
-          tabBarLabel: "Reservas",
-          tabBarIcon: ({ color }) => (
-            <Feather name="calendar" size={24} color={color} />
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="heart" size={size} color={color} />
           ),
         }}
       />
       <Tab.Screen
-        name="Profile"
+        name="Reservas"
+        component={ReservationsStack}
+        options={{
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="calendar" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Perfil"
         component={ProfileScreen}
         options={{
-          title: "Perfil",
-          tabBarLabel: "Perfil",
-          tabBarIcon: ({ color }) => (
-            <Feather name="user" size={24} color={color} />
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="user" size={size} color={color} />
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
+// Navegación para Anfitriones (HOST)
+function HostTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        tabBarActiveTintColor: "#ea580c",
+        tabBarInactiveTintColor: "#94a3b8",
+        headerShown: true,
+        headerStyle: { backgroundColor: "#ffffff" },
+        headerTintColor: "#1e293b",
+      }}
+    >
+      <Tab.Screen
+        name="Dashboard"
+        component={HostDashboardScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="home" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Propiedades"
+        component={HomeScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="grid" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Reservas"
+        component={ReservationsStack}
+        options={{
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="calendar" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Perfil"
+        component={ProfileScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="user" size={size} color={color} />
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
+// Navegación para Administradores (ADMIN, BANER, SUPERADMIN)
+function AdminTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        tabBarActiveTintColor: "#ea580c",
+        tabBarInactiveTintColor: "#94a3b8",
+        headerShown: true,
+        headerStyle: { backgroundColor: "#ffffff" },
+        headerTintColor: "#1e293b",
+      }}
+    >
+      <Tab.Screen
+        name="Dashboard"
+        component={AdminDashboardScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="bar-chart-2" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Usuarios"
+        component={BanerDashboardScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="users" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Propiedades"
+        component={HomeScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="grid" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Perfil"
+        component={ProfileScreen}
+        options={{
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="user" size={size} color={color} />
           ),
         }}
       />
@@ -98,59 +240,105 @@ function TabNavigator() {
 }
 
 export default function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     // Verificar sesión actual
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setIsAuthenticated(!!session);
+      if (session) {
+        loadUserRole(session.user.id);
+      } else {
+        setLoading(false);
+      }
     });
 
-    // Escuchar cambios en autenticación
+    // Escuchar cambios en la autenticación
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setIsAuthenticated(!!session);
+      async (event, session) => {
+        if (event === "SIGNED_IN" && session) {
+          await loadUserRole(session.user.id);
+        } else if (event === "SIGNED_OUT") {
+          setIsAuthenticated(false);
+          setUserRole(null);
+          setLoading(false);
+        }
       }
     );
 
     return () => subscription.unsubscribe();
   }, []);
 
-  if (isAuthenticated === null) {
-    // Mostrando loading mientras verificamos la sesión
+  const loadUserRole = async (userId: string) => {
+    try {
+      const { data, error } = await supabase
+        .from("User")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data && data.role) {
+        setUserRole(data.role as UserRole);
+        setIsAuthenticated(true);
+      } else {
+        // Si no existe el usuario, asignar rol por defecto GUEST
+        console.warn("Usuario no encontrado en tabla User, usando rol por defecto GUEST");
+        setUserRole(UserRole.GUEST);
+        setIsAuthenticated(true);
+      }
+    } catch (error) {
+      console.error("Error al cargar rol del usuario:", error);
+      // En caso de error, permitir acceso como GUEST
+      setUserRole(UserRole.GUEST);
+      setIsAuthenticated(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
     return (
-      <View style={styles.loadingContainer}>
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator size="large" color="#ea580c" />
       </View>
     );
   }
 
+  // Determinar qué navegación mostrar según el rol
+  const getDashboardByRole = () => {
+    switch (userRole) {
+      case UserRole.GUEST:
+        return <GuestTabs />;
+      case UserRole.HOST:
+        return <HostTabs />;
+      case UserRole.ADMIN:
+      case UserRole.BANER:
+      case UserRole.SUPERADMIN:
+        return <AdminTabs />;
+      default:
+        return <GuestTabs />;
+    }
+  };
+
   return (
     <NavigationContainer>
       <StatusBar style="dark" />
-      <Stack.Navigator
-        screenOptions={{
-          headerShown: false,
-        }}
-      >
-        {isAuthenticated ? (
-          <>
-            <Stack.Screen name="MainApp" component={TabNavigator} />
-            <Stack.Screen name="HomeDetail" component={HomeDetailScreen} />
-          </>
-        ) : (
+      {isAuthenticated ? (
+        getDashboardByRole()
+      ) : (
+        <Stack.Navigator
+          screenOptions={{
+            headerShown: false,
+          }}
+        >
+          <Stack.Screen name="Welcome" component={WelcomeScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
-        )}
-      </Stack.Navigator>
+          <Stack.Screen name="Register" component={RegisterScreen} />
+        </Stack.Navigator>
+      )}
     </NavigationContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#f8fafc",
-  },
-});
