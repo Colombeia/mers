@@ -1,0 +1,334 @@
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { supabase } from "../lib/supabase";
+import { User, UserRole } from "../types";
+
+interface ProfileScreenProps {
+  navigation?: any;
+}
+
+export default function ProfileScreen({ navigation }: ProfileScreenProps) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadUserProfile();
+  }, []);
+
+  const loadUserProfile = async () => {
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (userData?.user?.id) {
+        const { data: userProfile } = await supabase
+          .from("User")
+          .select("*")
+          .eq("id", userData.user.id)
+          .single();
+
+        if (userProfile) {
+          setUser(userProfile);
+        }
+      }
+    } catch (error) {
+      console.error("Error al cargar perfil:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    Alert.alert(
+      "Cerrar Sesión",
+      "¿Estás seguro de que deseas cerrar sesión?",
+      [
+        {
+          text: "Cancelar",
+          style: "cancel",
+        },
+        {
+          text: "Cerrar Sesión",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await supabase.auth.signOut();
+            } catch (error) {
+              console.error("Error al cerrar sesión:", error);
+              Alert.alert("Error", "No se pudo cerrar sesión");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const getRoleLabel = (role: UserRole) => {
+    const roleLabels: Record<UserRole, string> = {
+      [UserRole.GUEST]: "Huésped",
+      [UserRole.HOST]: "Anfitrión",
+      [UserRole.ADMIN]: "Administrador",
+      [UserRole.BANER]: "Baner",
+      [UserRole.SUPERADMIN]: "Super Administrador",
+    };
+    return roleLabels[role];
+  };
+
+  const getRoleColor = (role: UserRole) => {
+    const roleColors: Record<UserRole, string> = {
+      [UserRole.GUEST]: "#3b82f6",
+      [UserRole.HOST]: "#10b981",
+      [UserRole.ADMIN]: "#f59e0b",
+      [UserRole.BANER]: "#8b5cf6",
+      [UserRole.SUPERADMIN]: "#ef4444",
+    };
+    return roleColors[role];
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator size="large" color="#ea580c" />
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container}>
+      {/* Header con Avatar */}
+      <View style={styles.header}>
+        <View style={styles.avatarContainer}>
+          <View style={styles.avatar}>
+            <Feather name="user" size={60} color="#ffffff" />
+          </View>
+        </View>
+        <Text style={styles.name}>
+          {user?.firstName} {user?.lastName}
+        </Text>
+        <View
+          style={[
+            styles.roleBadge,
+            { backgroundColor: getRoleColor(user?.role || UserRole.GUEST) },
+          ]}
+        >
+          <Text style={styles.roleText}>{getRoleLabel(user?.role || UserRole.GUEST)}</Text>
+        </View>
+      </View>
+
+      {/* Información Personal */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Información Personal</Text>
+
+        <View style={styles.infoItem}>
+          <View style={styles.infoIconContainer}>
+            <Feather name="mail" size={20} color="#64748b" />
+          </View>
+          <View style={styles.infoContent}>
+            <Text style={styles.infoLabel}>Email</Text>
+            <Text style={styles.infoValue}>{user?.email}</Text>
+          </View>
+        </View>
+
+        <View style={styles.infoItem}>
+          <View style={styles.infoIconContainer}>
+            <Feather name="phone" size={20} color="#64748b" />
+          </View>
+          <View style={styles.infoContent}>
+            <Text style={styles.infoLabel}>Teléfono</Text>
+            <Text style={styles.infoValue}>
+              {user?.phoneNumber || "No especificado"}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.infoItem}>
+          <View style={styles.infoIconContainer}>
+            <Feather name="shield" size={20} color="#64748b" />
+          </View>
+          <View style={styles.infoContent}>
+            <Text style={styles.infoLabel}>ID de Usuario</Text>
+            <Text style={styles.infoValue} numberOfLines={1}>
+              {user?.id.substring(0, 20)}...
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Opciones */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Configuración</Text>
+
+        <TouchableOpacity 
+          style={styles.menuItem}
+          onPress={() => navigation?.navigate('EditProfile')}
+        >
+          <Feather name="edit" size={20} color="#64748b" />
+          <Text style={styles.menuText}>Editar Perfil</Text>
+          <Feather name="chevron-right" size={20} color="#cbd5e1" />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.menuItem}>
+          <Feather name="bell" size={20} color="#64748b" />
+          <Text style={styles.menuText}>Notificaciones</Text>
+          <Feather name="chevron-right" size={20} color="#cbd5e1" />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.menuItem}>
+          <Feather name="lock" size={20} color="#64748b" />
+          <Text style={styles.menuText}>Privacidad y Seguridad</Text>
+          <Feather name="chevron-right" size={20} color="#cbd5e1" />
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.menuItem}>
+          <Feather name="help-circle" size={20} color="#64748b" />
+          <Text style={styles.menuText}>Ayuda y Soporte</Text>
+          <Feather name="chevron-right" size={20} color="#cbd5e1" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Botón de Cerrar Sesión */}
+      <View style={styles.section}>
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+          <Feather name="log-out" size={20} color="#ef4444" />
+          <Text style={styles.logoutText}>Cerrar Sesión</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Xerkka Mobile v1.0.0</Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#f8fafc",
+  },
+  header: {
+    backgroundColor: "#ffffff",
+    paddingTop: 20,
+    paddingBottom: 30,
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+  },
+  avatarContainer: {
+    marginBottom: 16,
+  },
+  avatar: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: "#ea580c",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 4,
+    borderColor: "#fed7aa",
+  },
+  name: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#1e293b",
+    marginBottom: 8,
+  },
+  roleBadge: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  roleText: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  section: {
+    backgroundColor: "#ffffff",
+    marginTop: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#1e293b",
+    marginBottom: 16,
+  },
+  infoItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+  },
+  infoIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#f1f5f9",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  infoContent: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontSize: 12,
+    color: "#94a3b8",
+    marginBottom: 2,
+  },
+  infoValue: {
+    fontSize: 16,
+    color: "#1e293b",
+    fontWeight: "500",
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+  },
+  menuText: {
+    flex: 1,
+    fontSize: 16,
+    color: "#1e293b",
+    marginLeft: 12,
+  },
+  logoutButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: "#fee2e2",
+    borderRadius: 12,
+    backgroundColor: "#fef2f2",
+  },
+  logoutText: {
+    fontSize: 16,
+    color: "#ef4444",
+    fontWeight: "600",
+    marginLeft: 8,
+  },
+  footer: {
+    alignItems: "center",
+    paddingVertical: 24,
+  },
+  footerText: {
+    fontSize: 12,
+    color: "#94a3b8",
+  },
+});

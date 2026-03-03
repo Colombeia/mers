@@ -5,6 +5,7 @@ export enum UserRole {
   HOST = "HOST",
   ADMIN = "ADMIN",
   SUPERADMIN = "SUPERADMIN",
+  BANER = "BANER",
 }
 
 export enum AmenityStatus {
@@ -35,6 +36,13 @@ export enum ReservationStatus {
   COMPLETED = "COMPLETED",
 }
 
+export enum PublishStatus {
+  DRAFT = "DRAFT",
+  PENDING_APPROVAL = "PENDING_APPROVAL",
+  APPROVED = "APPROVED",
+  REJECTED = "REJECTED",
+}
+
 export interface User {
   id: string;
   email: string;
@@ -43,6 +51,20 @@ export interface User {
   profileImage?: string | null;
   phoneNumber?: string | null;
   role: UserRole;
+}
+
+export interface Banner {
+  id: string;
+  userId: string;
+  imagen: string;
+  fechaInicio: string;
+  fechaFin: string;
+  emailCliente: string;
+  telefonoCliente: string;
+  costo: number;
+  pago: string;
+  url: string;
+  createdAt: string;
 }
 
 export interface Home {
@@ -64,6 +86,9 @@ export interface Home {
   addedDescription: boolean;
   addedAmenities: boolean;
   addedLocation: boolean;
+  publishStatus?: PublishStatus | null;
+  moderationReason?: string | null;
+  moderatedAt?: DateString | null;
   createdAt: DateString;
   userId?: string | null;
 }

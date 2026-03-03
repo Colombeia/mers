@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "xerkka-mobile",
+    "name": "Zerkka",
     "slug": "xerkka-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -21,11 +21,20 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.anonymous.xerkkamobile"
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
-    "plugins": []
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "plugins": [],
+    "extra": {
+      "eas": {
+        "projectId": "57adaa8d-ef1e-4f4c-8e8b-919544adeef7"
+      },
+      "EXPO_PUBLIC_SUPABASE_URL": "https://hxdhkbiwhrroeffxyxfz.supabase.co",
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_mPB3WjuwW1MjByo9U3MWWg_9GGkwctw"
+    }
   }
 }

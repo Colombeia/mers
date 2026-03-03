@@ -1,6 +1,6 @@
-# xerkka-mobile
+# zerkka-mobile
 
-App mobile de Xerkka construida con Expo (React Native) y conectada a la misma base de datos Supabase que la web.
+App mobile de Zerkka construida con Expo (React Native) y conectada a la misma base de datos Supabase que la web.
 
 ## Configuracion
 

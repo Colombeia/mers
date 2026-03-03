@@ -12,8 +12,8 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
-import { Home, Reservation, ReservationStatus } from '../types';
+import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { Home, PublishStatus, Reservation, ReservationStatus, UserRole } from '../types';
 
 interface HomeDetailScreenProps {
   route: any;
@@ -82,8 +82,6 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
   const [selectedEndDate, setSelectedEndDate] = useState<Date | null>(null);
   const [occupiedDateKeys, setOccupiedDateKeys] = useState<Set<string>>(new Set());
 
-  const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
-
   useEffect(() => {
     loadHomeDetail();
   }, [homeId]);
@@ -106,6 +104,30 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
       if (reservationError) throw reservationError;
 
       if (homeData) {
+        const isApproved = homeData.publishStatus === PublishStatus.APPROVED;
+        let canViewUnpublished = false;
+
+        if (user?.id) {
+          const isOwner = homeData.userId === user.id;
+
+          const { data: userProfile } = await supabase
+            .from('User')
+            .select('role')
+            .eq('id', user.id)
+            .maybeSingle();
+
+          const isAdmin =
+            userProfile?.role === UserRole.ADMIN || userProfile?.role === UserRole.SUPERADMIN;
+
+          canViewUnpublished = isOwner || isAdmin;
+        }
+
+        if (!isApproved && !canViewUnpublished) {
+          Alert.alert('No disponible', 'Esta propiedad no está publicada.');
+          navigation.goBack();
+          return;
+        }
+
         setHome(homeData);
       }
 
@@ -140,12 +162,6 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
     } finally {
       setLoading(false);
     }
-  };
-
-  const getImageUrl = (photoPath: string | null | undefined): string | null => {
-    if (!photoPath) return null;
-    if (photoPath.startsWith('http://') || photoPath.startsWith('https://')) return photoPath;
-    return `${SUPABASE_URL}/storage/v1/object/public/images/${photoPath}`;
   };
 
   const isDateOccupied = (date: Date) => occupiedDateKeys.has(formatDateKey(date));
@@ -334,7 +350,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
     );
   }
 
-  const imageUrl = getImageUrl(home.photo);
+  const imageUrl = getPublicImageUrl(home.photo);
 
   return (
     <SafeAreaView style={styles.container}>

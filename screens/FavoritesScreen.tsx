@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { supabase } from '../lib/supabase';
+import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home } from '../types';
 
 const { width } = Dimensions.get('window');
@@ -26,16 +26,6 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
   const [favorites, setFavorites] = useState<Home[]>([]);
   const [loading, setLoading] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
-
-  const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
-
-  const getImageUrl = (photoPath: string | null | undefined): string | null => {
-    if (!photoPath) return null;
-    if (photoPath.startsWith('http://') || photoPath.startsWith('https://')) {
-      return photoPath;
-    }
-    return `${SUPABASE_URL}/storage/v1/object/public/images/${photoPath}`;
-  };
 
   useEffect(() => {
     loadFavorites();
@@ -106,7 +96,7 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
   };
 
   const renderFavoriteCard = ({ item }: { item: Home }) => {
-    const imageUrl = getImageUrl(item.photo);
+    const imageUrl = getPublicImageUrl(item.photo);
     const hasImageError = imageErrors[item.id];
 
     return (

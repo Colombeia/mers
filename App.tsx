@@ -21,7 +21,10 @@ import BanerDashboardScreen from "./screens/BanerDashboardScreen";
 
 // Shared Screens
 import ProfileScreen from "./screens/ProfileScreen";
+import EditProfileScreen from "./screens/EditProfileScreen";
+import CreatePropertyScreen from "./screens/CreatePropertyScreen";
 import HomeScreen from "./screens/HomeScreen";
+import HostPropertiesScreen from "./screens/HostPropertiesScreen";
 import SearchScreen from "./screens/SearchScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
 import ReservationsScreen from "./screens/ReservationsScreen";
@@ -66,6 +69,55 @@ function FavoritesStack() {
       <Stack.Screen name="FavoritesList" component={FavoritesScreen} />
       <Stack.Screen name="HomeDetail" component={HomeDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ headerShown: false }} />
+    </Stack.Navigator>
+  );
+}
+
+function HostPropertiesStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="HostPropertiesList" component={HostPropertiesScreen} />
+      <Stack.Screen name="HomeDetail" component={HomeDetailScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ headerShown: false }} />
+    </Stack.Navigator>
+  );
+}
+
+function GuestDashboardStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="GuestDashboardProfile" component={GuestDashboardScreen} />
+      <Stack.Screen name="ProfileFromDashboard" component={ProfileScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function HostDashboardStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="HostDashboard" component={HostDashboardScreen} />
+      <Stack.Screen name="ProfileFromDashboard" component={ProfileScreen} />
+      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+      <Stack.Screen name="CreateProperty" component={CreatePropertyScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function AdminDashboardStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
+      <Stack.Screen name="ProfileFromDashboard" component={ProfileScreen} />
+      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function ProfileStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="ProfileMain" component={ProfileScreen} />
+      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
     </Stack.Navigator>
   );
 }
@@ -123,8 +175,9 @@ function GuestTabs() {
       />
       <Tab.Screen
         name="Perfil"
-        component={ProfileScreen}
+        component={ProfileStack}
         options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="user" size={size} color={color} />
           ),
@@ -147,8 +200,8 @@ function HostTabs() {
       }}
     >
       <Tab.Screen
-        name="Dashboard"
-        component={HostDashboardScreen}
+        name="Inicio"
+        component={GuestDashboardScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
             <Feather name="home" size={size} color={color} />
@@ -156,9 +209,20 @@ function HostTabs() {
         }}
       />
       <Tab.Screen
-        name="Propiedades"
-        component={HomeScreen}
+        name="Dashboard"
+        component={HostDashboardStack}
         options={{
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="bar-chart-2" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Propiedades"
+        component={HostPropertiesStack}
+        options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="grid" size={size} color={color} />
           ),
@@ -176,8 +240,9 @@ function HostTabs() {
       />
       <Tab.Screen
         name="Perfil"
-        component={ProfileScreen}
+        component={ProfileStack}
         options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="user" size={size} color={color} />
           ),
@@ -228,8 +293,9 @@ function AdminTabs() {
       />
       <Tab.Screen
         name="Perfil"
-        component={ProfileScreen}
+        component={AdminDashboardStack}
         options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="user" size={size} color={color} />
           ),

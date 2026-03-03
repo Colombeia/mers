@@ -40,3 +40,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# logs and build outputs
+*.log
+build-output.txt
+expo-logs.txt
+qr.html
