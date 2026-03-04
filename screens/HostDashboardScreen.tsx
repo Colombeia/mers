@@ -83,7 +83,7 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
           <Text style={styles.profileShortcutText}>Ir a Perfil</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Mi Dashboard de Anfitrión</Text>
-        <Text style={styles.subtitle}>{user?.firstName} {user?.lastName}</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Anfitrión</Text>
       </View>
 
       <View style={styles.statsContainer}>

@@ -36,7 +36,7 @@ const AdminConfiguracionScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Configuración</Text>
-        <Text style={styles.subtitle}>Ajustes de la plataforma</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Configuración</Text>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>

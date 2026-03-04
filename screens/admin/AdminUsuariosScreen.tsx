@@ -63,7 +63,7 @@ const AdminUsuariosScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Usuarios</Text>
-        <Text style={styles.subtitle}>Gestiona todos los usuarios de la plataforma</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Usuarios</Text>
       </View>
 
       <View style={styles.content}>

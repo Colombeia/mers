@@ -188,7 +188,7 @@ export default function BanerDashboardScreen() {
       <View style={styles.header}>
         <View style={styles.headerContent}>
           <Text style={styles.title}>Gestor de Banners</Text>
-          <Text style={styles.subtitle}>{user?.firstName} {user?.lastName}</Text>
+          <Text style={styles.subtitle}>Hola, Gestor de Banners</Text>
         </View>
       </View>
 

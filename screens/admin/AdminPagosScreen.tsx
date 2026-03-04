@@ -77,7 +77,7 @@ const AdminPagosScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Pagos & Reservas</Text>
-        <Text style={styles.subtitle}>Gestión de pagos y transacciones</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Pagos</Text>
       </View>
 
       <View style={styles.content}>

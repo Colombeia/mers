@@ -144,6 +144,7 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Mis Favoritos</Text>
+        <Text style={styles.headerSubtitle}>Hola, Panel de Favoritos</Text>
       </View>
 
       {favorites.length === 0 ? (
@@ -185,6 +186,12 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '700',
     color: '#1e293b',
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: '#ea580c',
+    marginTop: 4,
+    fontWeight: '500',
   },
   columnWrapper: {
     justifyContent: 'space-between',

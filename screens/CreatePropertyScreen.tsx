@@ -105,6 +105,7 @@ export default function CreatePropertyScreen({ navigation }: CreatePropertyScree
             <Feather name="arrow-left" size={24} color="#1e293b" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Crear Propiedad</Text>
+          <Text style={styles.headerSubtitle}>Hola, Panel de Creación</Text>
           <View style={{ width: 40 }} />
         </View>
 
@@ -281,6 +282,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '600',
     color: '#1e293b',
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '500',
   },
   form: {
     padding: 20,

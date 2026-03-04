@@ -55,16 +55,17 @@ export interface User {
 
 export interface Banner {
   id: string;
-  userId: string;
-  imagen: string;
-  fechaInicio: string;
-  fechaFin: string;
-  emailCliente: string;
-  telefonoCliente: string;
-  costo: number;
-  pago: string;
-  url: string;
-  createdAt: string;
+  title: string;
+  startDate: string; // DateTime en formato ISO
+  endDate: string; // DateTime en formato ISO
+  imageUrl: string;
+  url?: string | null;
+  clientPhone?: string | null;
+  clientEmail?: string | null;
+  cost: number;
+  createdById: string;
+  createdAt: string; // DateTime en formato ISO
+  updatedAt: string; // DateTime en formato ISO
 }
 
 export interface Home {

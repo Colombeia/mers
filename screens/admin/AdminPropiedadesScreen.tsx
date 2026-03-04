@@ -67,7 +67,7 @@ const AdminPropiedadesScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Propiedades</Text>
-        <Text style={styles.subtitle}>Todas las propiedades publicadas</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Propiedades</Text>
       </View>
 
       <View style={styles.content}>

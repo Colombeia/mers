@@ -42,7 +42,7 @@ const AdminInformesScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Informes</Text>
-        <Text style={styles.subtitle}>Reportes y análisis de datos</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Informes</Text>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>

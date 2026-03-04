@@ -21,11 +21,15 @@ import BanerDashboardScreen from "./screens/BanerDashboardScreen";
 
 // Shared Screens
 import ProfileScreen from "./screens/ProfileScreen";
+import NotificationsScreen from "./screens/NotificationsScreen";
 import EditProfileScreen from "./screens/EditProfileScreen";
+import PrivacySecurityScreen from "./screens/PrivacySecurityScreen";
+import ChangePasswordScreen from "./screens/ChangePasswordScreen";
+import TwoFactorScreen from "./screens/TwoFactorScreen";
+import ActiveSessionsScreen from "./screens/ActiveSessionsScreen";
 import CreatePropertyScreen from "./screens/CreatePropertyScreen";
 import HomeScreen from "./screens/HomeScreen";
 import HostPropertiesScreen from "./screens/HostPropertiesScreen";
-import SearchScreen from "./screens/SearchScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
 import ReservationsScreen from "./screens/ReservationsScreen";
 import HomeDetailScreen from "./screens/HomeDetailScreen";
@@ -39,9 +43,31 @@ const Tab = createBottomTabNavigator();
 function GuestHomeStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="GuestDashboard" component={GuestDashboardScreen} />
+      <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen 
         name="HomeDetail" 
+        component={HomeDetailScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Checkout"
+        component={CheckoutScreen}
+        options={{ headerShown: false }}
+      />
+    </Stack.Navigator>
+  );
+}
+
+function SearchHomeStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen
+        name="SearchHome"
+        component={HomeScreen}
+        initialParams={{ openSearchOnMount: true }}
+      />
+      <Stack.Screen
+        name="HomeDetail"
         component={HomeDetailScreen}
         options={{ headerShown: false }}
       />
@@ -118,6 +144,11 @@ function ProfileStack() {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="ProfileMain" component={ProfileScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="PrivacySecurity" component={PrivacySecurityScreen} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen name="TwoFactor" component={TwoFactorScreen} />
+      <Stack.Screen name="ActiveSessions" component={ActiveSessionsScreen} />
     </Stack.Navigator>
   );
 }
@@ -146,8 +177,10 @@ function GuestTabs() {
       />
       <Tab.Screen
         name="Buscar"
-        component={SearchScreen}
+        component={SearchHomeStack}
         options={{
+          headerShown: false,
+          unmountOnBlur: true,
           tabBarIcon: ({ color, size }) => (
             <Feather name="search" size={size} color={color} />
           ),
@@ -201,7 +234,7 @@ function HostTabs() {
     >
       <Tab.Screen
         name="Inicio"
-        component={GuestDashboardScreen}
+        component={HomeScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
             <Feather name="home" size={size} color={color} />

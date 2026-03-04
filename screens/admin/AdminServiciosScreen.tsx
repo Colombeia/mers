@@ -94,7 +94,7 @@ const AdminServiciosScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Servicios & Banners</Text>
-        <Text style={styles.subtitle}>Gestiona servicios y banners promocionales</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Servicios</Text>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>

@@ -76,7 +76,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.title}>Mis Propiedades Publicadas</Text>
-      <Text style={styles.subtitle}>Aquí puedes ver todos tus anuncios activos</Text>
+      <Text style={styles.subtitle}>Hola, Gestor de Propiedades</Text>
 
       {homes.length === 0 ? (
         <View style={styles.emptyCard}>

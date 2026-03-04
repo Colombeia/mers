@@ -61,7 +61,7 @@ const AdminAprobacionesScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Aprobaciones</Text>
-        <Text style={styles.subtitle}>Propiedades pendientes de aprobación</Text>
+        <Text style={styles.subtitle}>Hola, Panel de Aprobaciones</Text>
       </View>
 
       <View style={styles.content}>

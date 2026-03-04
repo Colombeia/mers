@@ -207,7 +207,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
       {/* Header con estadísticas rápidas */}
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
-          <Text style={styles.welcomeText}>¡Hola, {user?.firstName || 'Usuario'}!</Text>
+          <Text style={styles.welcomeText}>¡Hola, Panel de Invitado!</Text>
           <TouchableOpacity
             style={styles.profileShortcut}
             onPress={() => navigation.navigate('ProfileFromDashboard')}

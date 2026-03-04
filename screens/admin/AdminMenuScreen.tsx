@@ -107,7 +107,7 @@ const AdminMenuScreen = ({ navigation }: any) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Panel Administrativo</Text>
-        <Text style={styles.subtitle}>Bienvenido, Super Admin</Text>
+        <Text style={styles.subtitle}>Hola, Panel Administrativo</Text>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>

@@ -125,7 +125,7 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <Text style={styles.title}>Mis Reservas</Text>
-      <Text style={styles.subtitle}>Pendientes: {pendingCount}</Text>
+      <Text style={styles.subtitle}>Hola, Panel de Reservas</Text>
 
       {reservations.length === 0 ? (
         <View style={styles.emptyCard}>

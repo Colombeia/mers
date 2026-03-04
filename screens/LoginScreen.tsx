@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+import { createUserSession } from '../lib/sessions';
 
 export default function LoginScreen({ route }: any) {
   const [email, setEmail] = useState('');
@@ -42,6 +43,12 @@ export default function LoginScreen({ route }: any) {
           password,
         });
         if (error) throw error;
+
+        // Registrar sesión en BD después de login exitoso
+        const sessionCreated = await createUserSession();
+        if (!sessionCreated) {
+          console.warn('⚠️ Session registration failed, but login succeeded');
+        }
         // No necesitamos navegar, App.tsx detectará el cambio automáticamente
       } else {
         // Registrarse

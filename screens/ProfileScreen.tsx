@@ -109,6 +109,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
             <Feather name="user" size={60} color="#ffffff" />
           </View>
         </View>
+        <Text style={styles.welcomeText}>Hola, Panel de Perfil</Text>
         <Text style={styles.name}>
           {user?.firstName} {user?.lastName}
         </Text>
@@ -174,13 +175,19 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
           <Feather name="chevron-right" size={20} color="#cbd5e1" />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem}>
+        <TouchableOpacity 
+          style={styles.menuItem}
+          onPress={() => navigation?.navigate('Notifications')}
+        >
           <Feather name="bell" size={20} color="#64748b" />
           <Text style={styles.menuText}>Notificaciones</Text>
           <Feather name="chevron-right" size={20} color="#cbd5e1" />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem}>
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => navigation?.navigate('PrivacySecurity')}
+        >
           <Feather name="lock" size={20} color="#64748b" />
           <Text style={styles.menuText}>Privacidad y Seguridad</Text>
           <Feather name="chevron-right" size={20} color="#cbd5e1" />
@@ -258,6 +265,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: "#e2e8f0",
+  },
+  welcomeText: {
+    fontSize: 14,
+    color: "#ea580c",
+    marginBottom: 12,
+    fontWeight: "500",
   },
   sectionTitle: {
     fontSize: 16,
