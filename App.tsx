@@ -16,7 +16,7 @@ import RegisterScreen from "./screens/RegisterScreen";
 // Dashboard Screens
 import GuestDashboardScreen from "./screens/GuestDashboardScreen";
 import HostDashboardScreen from "./screens/HostDashboardScreen";
-import AdminDashboardScreen from "./screens/AdminDashboardScreen";
+import { AdminNavigator } from "./screens/admin/AdminNavigator";
 import BanerDashboardScreen from "./screens/BanerDashboardScreen";
 
 // Shared Screens
@@ -132,7 +132,7 @@ function HostDashboardStack() {
 function AdminDashboardStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
+      <Stack.Screen name="AdminDashboardMain" component={AdminNavigator} />
       <Stack.Screen name="ProfileFromDashboard" component={ProfileScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
     </Stack.Navigator>
@@ -299,8 +299,9 @@ function AdminTabs() {
     >
       <Tab.Screen
         name="Dashboard"
-        component={AdminDashboardScreen}
+        component={AdminDashboardStack}
         options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="bar-chart-2" size={size} color={color} />
           ),
@@ -326,7 +327,7 @@ function AdminTabs() {
       />
       <Tab.Screen
         name="Perfil"
-        component={AdminDashboardStack}
+        component={ProfileStack}
         options={{
           headerShown: false,
           tabBarIcon: ({ color, size }) => (

@@ -103,6 +103,15 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
 
   return (
     <ScrollView style={styles.container}>
+      {/* Logo */}
+      <View style={styles.logoContainer}>
+        <Image
+          source={require('../assets/zercalogo.webp')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
+      
       {/* Header con Avatar */}
       <View style={styles.header}>
         <View style={styles.avatarContainer}>
@@ -227,6 +236,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#f8fafc",
+  },
+  logoContainer: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   header: {
     backgroundColor: "#ffffff",

@@ -607,6 +607,15 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   return (
     <>
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <View style={styles.logoContainer}>
+            <Image
+              source={require('../assets/zercalogo.webp')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
+          </View>
+        </View>
         <View style={styles.content}>
           <Text style={styles.title}>Bienvenido a Zerkka</Text>
           <Text style={styles.subtitle}>Descubre espacios únicos para hospedarte</Text>
@@ -730,6 +739,18 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
+  },
+  header: {
+    paddingTop: 16,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  logoContainer: {
+    alignItems: 'center',
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   content: {
     paddingHorizontal: 14,

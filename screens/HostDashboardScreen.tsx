@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { User, Home, Reservation } from '../types';
@@ -75,6 +75,14 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
   return (
     <ScrollView style={styles.container}>
       <View style={styles.header}>
+        {/* Logo */}
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
         <TouchableOpacity
           style={styles.profileShortcut}
           onPress={() => navigation.navigate('ProfileFromDashboard')}
@@ -160,6 +168,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#34C759',
     padding: 20,
     paddingTop: 30,
+    alignItems: 'center',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   title: {
     fontSize: 28,

@@ -9,6 +9,7 @@ import {
   Alert,
   ActivityIndicator,
   SafeAreaView,
+  Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
@@ -106,6 +107,15 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
+        {/* Logo */}
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+        
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
@@ -206,6 +216,14 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   header: {
     flexDirection: 'row',

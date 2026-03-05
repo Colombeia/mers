@@ -6,6 +6,7 @@ import {
   StyleSheet,
   ScrollView,
   Dimensions,
+  Image,
 } from 'react-native';
 
 const { width } = Dimensions.get('window');
@@ -20,10 +21,11 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
       {/* Logo y Título */}
       <View style={styles.header}>
         <View style={styles.logoContainer}>
-          <View style={styles.logoBox}>
-            <Text style={styles.logoText}>X</Text>
-          </View>
-          <Text style={styles.brandName}>XERKKA</Text>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
         </View>
       </View>
 
@@ -101,28 +103,11 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   logoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  logoBox: {
-    width: 50,
-    height: 50,
-    backgroundColor: '#FF7043',
-    borderRadius: 12,
-    justifyContent: 'center',
     alignItems: 'center',
   },
-  logoText: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  brandName: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#1E3A8A',
-    letterSpacing: 1,
+  logo: {
+    width: 150,
+    height: 75,
   },
   bannerContainer: {
     marginHorizontal: 20,

@@ -9,6 +9,7 @@ import {
   Platform,
   ScrollView,
   Alert,
+  Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
@@ -78,6 +79,14 @@ export default function LoginScreen({ route }: any) {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Logo */}
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
         <View style={styles.header}>
           <Text style={styles.title}>Zerkka</Text>
           <Text style={styles.subtitle}>
@@ -165,6 +174,14 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  logo: {
+    width: 120,
+    height: 60,
   },
   header: {
     alignItems: 'center',

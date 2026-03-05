@@ -124,6 +124,15 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
+      <View style={styles.header}>
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
+      </View>
       <Text style={styles.title}>Mis Reservas</Text>
       <Text style={styles.subtitle}>Hola, Panel de Reservas</Text>
 
@@ -187,6 +196,17 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingBottom: 24,
+  },
+  header: {
+    alignItems: 'center',
+    paddingBottom: 12,
+  },
+  logoContainer: {
+    alignItems: 'center',
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   centered: {
     flex: 1,

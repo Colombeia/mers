@@ -143,6 +143,13 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
         <Text style={styles.headerTitle}>Mis Favoritos</Text>
         <Text style={styles.headerSubtitle}>Hola, Panel de Favoritos</Text>
       </View>
@@ -181,6 +188,15 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
+    alignItems: 'center',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   headerTitle: {
     fontSize: 24,

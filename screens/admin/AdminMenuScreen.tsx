@@ -7,19 +7,12 @@ import {
   SafeAreaView,
   ScrollView,
   Alert,
+  Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 const AdminMenuScreen = ({ navigation }: any) => {
   const menuItems = [
-    {
-      id: '1',
-      nombre: 'Dashboard',
-      icono: 'home',
-      descripcion: 'Panel principal',
-      color: '#3b82f6',
-      screen: 'AdminDashboard',
-    },
     {
       id: '2',
       nombre: 'Usuarios',
@@ -106,6 +99,13 @@ const AdminMenuScreen = ({ navigation }: any) => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
         <Text style={styles.title}>Panel Administrativo</Text>
         <Text style={styles.subtitle}>Hola, Panel Administrativo</Text>
       </View>

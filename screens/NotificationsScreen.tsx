@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   FlatList,
+  Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
@@ -74,6 +75,15 @@ export default function NotificationsScreen({ navigation }: NotificationScreenPr
 
   return (
     <ScrollView style={styles.container}>
+      {/* Logo */}
+      <View style={styles.logoContainer}>
+        <Image
+          source={require('../assets/zercalogo.webp')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
+      
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
@@ -142,6 +152,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   header: {
     backgroundColor: '#ffffff',

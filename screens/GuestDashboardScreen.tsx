@@ -206,6 +206,14 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Header con estadísticas rápidas */}
       <View style={styles.header}>
+        {/* Logo */}
+        <View style={styles.logoContainer}>
+          <Image
+            source={require('../assets/zercalogo.webp')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+        </View>
         <View style={styles.headerTopRow}>
           <Text style={styles.welcomeText}>¡Hola, Panel de Invitado!</Text>
           <TouchableOpacity
@@ -275,6 +283,14 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 8,
     backgroundColor: '#ffffff',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  logo: {
+    width: 100,
+    height: 50,
   },
   headerTopRow: {
     flexDirection: 'row',
