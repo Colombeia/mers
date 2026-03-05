@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   Alert,
   ActivityIndicator,
+  Image,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { supabase } from "../lib/supabase";
@@ -106,7 +107,14 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
       <View style={styles.header}>
         <View style={styles.avatarContainer}>
           <View style={styles.avatar}>
-            <Feather name="user" size={60} color="#ffffff" />
+            {user?.profileImage ? (
+              <Image
+                source={{ uri: user.profileImage }}
+                style={styles.avatarImage}
+              />
+            ) : (
+              <Feather name="user" size={60} color="#ffffff" />
+            )}
           </View>
         </View>
         <Text style={styles.welcomeText}>Hola, Panel de Perfil</Text>
@@ -240,6 +248,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 4,
     borderColor: "#fed7aa",
+    overflow: "hidden",
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
   },
   name: {
     fontSize: 24,

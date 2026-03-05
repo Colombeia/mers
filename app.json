@@ -28,7 +28,9 @@
       "android",
       "ios"
     ],
-    "plugins": [],
+    "plugins": [
+      "expo-font"
+    ],
     "extra": {
       "eas": {
         "projectId": "57adaa8d-ef1e-4f4c-8e8b-919544adeef7"
