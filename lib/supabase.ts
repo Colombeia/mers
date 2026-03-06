@@ -49,3 +49,44 @@ export const getPublicImageUrl = (photoPath?: string | null): string | null => {
   const normalizedPath = photoPath.replace(/^\/+/, '').replace(/^images\//, '');
   return `${supabaseUrl}/storage/v1/object/public/images/${normalizedPath}`;
 };
+
+/**
+ * Actualiza el estado de un pago y registra la acción en AuditLog
+ * @param paymentId ID del pago
+ * @param status CONFIRMED o REJECTED
+ * @param userId ID del usuario que realiza la acción
+ * @returns error si ocurre, null si todo ok
+ */
+export async function updatePaymentStatus(
+  paymentId: string,
+  status: 'CONFIRMED' | 'REJECTED',
+  userId: string
+) {
+  const now = new Date().toISOString();
+  let updateObj: any = { status };
+  if (status === 'CONFIRMED') {
+    updateObj.confirmedAt = now;
+  }
+
+  const { error: paymentError } = await supabase
+    .from('Payment')
+    .update(updateObj)
+    .eq('id', paymentId);
+
+  if (paymentError) return paymentError;
+
+  // Registrar en AuditLog
+  const { error: auditError } = await supabase
+    .from('AuditLog')
+    .insert([
+      {
+        action: `PAYMENT_${status}`,
+        userId,
+        details: { paymentId },
+        createdAt: now,
+      },
+    ]);
+
+  if (auditError) return auditError;
+  return null;
+}

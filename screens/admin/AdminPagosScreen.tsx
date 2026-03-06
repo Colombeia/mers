@@ -10,6 +10,8 @@ import {
   Alert,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { updatePaymentStatus } from '../../lib/supabase';
+import { UserRole, PaymentStatus } from '../../types';
 
 const AdminPagosScreen = () => {
   const [pagos] = useState([
@@ -47,8 +49,35 @@ const AdminPagosScreen = () => {
     }
   };
 
-  const handleConfirmar = (id: string) => {
-    Alert.alert('Pago Confirmado', 'El pago ha sido confirmado correctamente');
+  // Simulación de usuario actual (debería venir de contexto/auth)
+  const currentUser = { id: 'superadmin-id', role: UserRole.SUPERADMIN };
+
+  const handleConfirmar = async (id: string) => {
+    if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.SUPERADMIN) {
+      Alert.alert('Acceso denegado', 'Solo administradores pueden aprobar pagos');
+      return;
+    }
+    const error = await updatePaymentStatus(id, PaymentStatus.CONFIRMED, currentUser.id);
+    if (error) {
+      Alert.alert('Error', 'No se pudo confirmar el pago');
+    } else {
+      Alert.alert('Pago Confirmado', 'El pago ha sido confirmado correctamente');
+      // Aquí podrías refrescar la lista de pagos si es necesario
+    }
+  };
+
+  const handleRechazar = async (id: string) => {
+    if (currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.SUPERADMIN) {
+      Alert.alert('Acceso denegado', 'Solo administradores pueden rechazar pagos');
+      return;
+    }
+    const error = await updatePaymentStatus(id, PaymentStatus.REJECTED, currentUser.id);
+    if (error) {
+      Alert.alert('Error', 'No se pudo rechazar el pago');
+    } else {
+      Alert.alert('Pago Rechazado', 'El pago ha sido rechazado correctamente');
+      // Aquí podrías refrescar la lista de pagos si es necesario
+    }
   };
 
   const renderPago = ({ item }: any) => (
@@ -66,6 +95,16 @@ const AdminPagosScreen = () => {
         <View style={[styles.estadoTag, { backgroundColor: `${getEstadoColor(item.estado)}20` }]}>
           <Text style={[styles.estadoText, { color: getEstadoColor(item.estado) }]}>{item.estado}</Text>
         </View>
+        {item.estado === 'pendiente' && (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <TouchableOpacity onPress={() => handleConfirmar(item.id)} style={{ backgroundColor: '#10b981', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 }}>
+              <Text style={{ color: '#fff', fontWeight: '600' }}>Aprobar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => handleRechazar(item.id)} style={{ backgroundColor: '#ef4444', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 }}>
+              <Text style={{ color: '#fff', fontWeight: '600' }}>Rechazar</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </View>
   );
