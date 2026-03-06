@@ -216,8 +216,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
   const nights = calculateNights(selectedStartDate, selectedEndDate);
   const pricePerNight = Number(home?.price || 0);
   const subtotal = pricePerNight * nights * guests;
-  const serviceFee = subtotal * 0.1;
-  const total = subtotal + serviceFee;
+  const total = subtotal;
 
   const canReserve = !!selectedStartDate && !!selectedEndDate && nights > 0;
 
@@ -236,7 +235,6 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
       guests,
       nights,
       subtotal,
-      serviceFee,
       totalAmount: total,
     });
   };
@@ -585,8 +583,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
               <Text style={styles.summaryValue}>{formatMoney(subtotal)}</Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Comisión (10%)</Text>
-              <Text style={styles.summaryValue}>{formatMoney(serviceFee)}</Text>
+              // ...existing code...
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>

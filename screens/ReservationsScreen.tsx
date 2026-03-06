@@ -205,8 +205,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logo: {
-    width: 100,
-    height: 50,
+    width: 150,
+    height: 75,
   },
   centered: {
     flex: 1,

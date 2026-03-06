@@ -37,7 +37,7 @@ const AdminAprobacionesScreen = () => {
       <View style={styles.propertyInfo}>
         <Text style={styles.propertyTitle}>{item.titulo}</Text>
         <Text style={styles.propertyHost}>Por: {item.anfitrion}</Text>
-        <Text style={styles.propertyLocation}>{item.ubicacion} - ${item.precio}/noche</Text>
+        <Text style={styles.propertyLocation}>{`${item.ubicacion} - $${item.precio}/noche`}</Text>
         <Text style={styles.propertyDate}>Solicitado: {item.fechaSolicitud}</Text>
       </View>
       <View style={styles.actions}>

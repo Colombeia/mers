@@ -289,8 +289,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   logo: {
-    width: 100,
-    height: 50,
+    width: 150,
+    height: 75,
   },
   headerTopRow: {
     flexDirection: 'row',

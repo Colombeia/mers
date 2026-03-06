@@ -180,8 +180,8 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   logo: {
-    width: 120,
-    height: 60,
+    width: 150,
+    height: 75,
   },
   header: {
     alignItems: 'center',
