@@ -65,7 +65,12 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
                 key={home.id}
                 coordinate={{ latitude: home.lat!, longitude: home.lng! }}
                 onPress={() => setSelectedHome(home)}
-              />
+                tracksViewChanges={false}
+              >
+                <View style={styles.customMarker}>
+                  <Text style={styles.customMarkerText}>${home.price || 0}</Text>
+                </View>
+              </Marker>
             ))}
         </MapView>
       )}
@@ -161,5 +166,23 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  customMarker: {
+    backgroundColor: '#ea580c',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 5,
+  },
+  customMarkerText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

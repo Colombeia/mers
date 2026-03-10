@@ -1078,7 +1078,12 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
                   key={home.id}
                   coordinate={{ latitude: home.lat!, longitude: home.lng! }}
                   onPress={() => handleOpenHome(home.id)}
-                />
+                  tracksViewChanges={false}
+                >
+                  <View style={styles.customMarker}>
+                    <Text style={styles.customMarkerText}>${home.price || 0}</Text>
+                  </View>
+                </Marker>
               ))}
           </MapView>
         </View>
@@ -1776,5 +1781,23 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#0f172a',
+  },
+  customMarker: {
+    backgroundColor: '#ea580c',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+    elevation: 5,
+  },
+  customMarkerText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
