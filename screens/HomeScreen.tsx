@@ -11,9 +11,11 @@ import {
   Modal,
   TextInput,
   Linking,
+  Platform,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
+import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { BannerCarousel } from '../components/BannerCarousel';
 import { useBanners } from '../lib/hooks/useBanners';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
@@ -107,6 +109,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [useNearbySearch, setUseNearbySearch] = useState(false);
   const [requestingNearbyLocation, setRequestingNearbyLocation] = useState(false);
   const [nearbyLocationError, setNearbyLocationError] = useState('');
+  const [showMapModal, setShowMapModal] = useState(false);
   const [userCoordinates, setUserCoordinates] = useState<{
     latitude: number;
     longitude: number;
@@ -1008,7 +1011,9 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
               </Text>
             </View>
           ) : hasSearchValues ? (
-            filteredHomes.map((home) => renderHomeCard(home, 'vertical'))
+            <>
+              {filteredHomes.map((home) => renderHomeCard(home, 'vertical'))}
+            </>
           ) : (
             <>
               {renderRegionSection('Región Centro', homesByRegion.byRegion.centro)}
@@ -1023,6 +1028,61 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
           )}
         </View>
       </ScrollView>
+
+      {/* Botón flotante "Mapa" estilo Airbnb — solo cuando hay resultados de búsqueda */}
+      {hasSearchValues && filteredHomes.length > 0 && (
+        <TouchableOpacity
+          style={styles.floatingMapButton}
+          activeOpacity={0.85}
+          onPress={() => setShowMapModal(true)}
+        >
+          <Text style={styles.floatingMapButtonText}>Mapa</Text>
+          <Feather name="map" size={16} color="#ffffff" />
+        </TouchableOpacity>
+      )}
+
+      {/* Modal fullscreen de mapa con resultados filtrados */}
+      <Modal
+        visible={showMapModal}
+        animationType="slide"
+        onRequestClose={() => setShowMapModal(false)}
+      >
+        <View style={styles.mapModalContainer}>
+          <View style={styles.mapModalHeader}>
+            <TouchableOpacity onPress={() => setShowMapModal(false)}>
+              <Feather name="x" size={24} color="#1e293b" />
+            </TouchableOpacity>
+            <Text style={styles.mapModalTitle}>{filteredHomes.length} alojamientos</Text>
+            <View style={{ width: 24 }} />
+          </View>
+          <MapView
+            style={{ flex: 1 }}
+            provider={PROVIDER_DEFAULT}
+            mapType={Platform.OS === 'android' ? 'none' : 'standard'}
+            initialRegion={{
+              latitude: filteredHomes.find((h) => typeof h.lat === 'number')?.lat ?? 10.488,
+              longitude: filteredHomes.find((h) => typeof h.lng === 'number')?.lng ?? -66.879,
+              latitudeDelta: 1.2,
+              longitudeDelta: 1.2,
+            }}
+          >
+            <UrlTile
+              urlTemplate="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
+              maximumZ={19}
+              flipY={false}
+            />
+            {filteredHomes
+              .filter((h) => typeof h.lat === 'number' && typeof h.lng === 'number')
+              .map((home) => (
+                <Marker
+                  key={home.id}
+                  coordinate={{ latitude: home.lat!, longitude: home.lng! }}
+                  onPress={() => handleOpenHome(home.id)}
+                />
+              ))}
+          </MapView>
+        </View>
+      </Modal>
 
       <Modal
         visible={showSearchModal}
@@ -1674,5 +1734,47 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontWeight: '600',
     textDecorationLine: 'underline',
+  },
+  floatingMapButton: {
+    position: 'absolute',
+    bottom: 24,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1e293b',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 999,
+    gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 8,
+  },
+  floatingMapButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  mapModalContainer: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+  },
+  mapModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
+  },
+  mapModalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
   },
 });
