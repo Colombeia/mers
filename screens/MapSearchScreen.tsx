@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, Text, Modal, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
-import MapView, { Marker } from 'expo-maps';
+import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { supabase, getPublicImageUrl } from '../lib/supabase';
 import { Home } from '../types';
 
@@ -45,7 +45,14 @@ export default function MapSearchScreen({ navigation }) {
         <MapView
           style={{ flex: 1 }}
           initialRegion={initialRegion}
+          provider={PROVIDER_DEFAULT}
         >
+          {/* OpenStreetMap tiles (sin necesidad de API key, como Leaflet en web) */}
+          <UrlTile
+            urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maximumZ={19}
+            flipY={false}
+          />
           {homes
             .filter((home) => home.addedLocation && typeof home.lat === 'number' && typeof home.lng === 'number')
             .map((home) => (
