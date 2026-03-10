@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Text, Modal, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Text, Modal, TouchableOpacity, Image, ActivityIndicator, Platform } from 'react-native';
 import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { supabase, getPublicImageUrl } from '../lib/supabase';
 import { Home } from '../types';
 
-export default function MapSearchScreen({ navigation }) {
+type MapSearchScreenProps = {
+  navigation: any;
+};
+
+export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedHome, setSelectedHome] = useState<Home | null>(null);
@@ -46,10 +50,11 @@ export default function MapSearchScreen({ navigation }) {
           style={{ flex: 1 }}
           initialRegion={initialRegion}
           provider={PROVIDER_DEFAULT}
+          mapType={Platform.OS === 'android' ? 'none' : 'standard'}
         >
-          {/* OpenStreetMap tiles (sin necesidad de API key, como Leaflet en web) */}
+          {/* Carto tile CDN para evitar bloqueos 403 de tile.openstreetmap.org */}
           <UrlTile
-            urlTemplate="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            urlTemplate="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
             maximumZ={19}
             flipY={false}
           />

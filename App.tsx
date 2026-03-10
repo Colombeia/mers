@@ -40,6 +40,7 @@ import ReservationsScreen from "./screens/ReservationsScreen";
 import HomeDetailScreen from "./screens/HomeDetailScreen";
 import CheckoutScreen from "./screens/CheckoutScreen";
 import ReservationDetailScreen from "./screens/ReservationDetailScreen";
+import MapSearchScreen from "./screens/MapSearchScreen";
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -68,7 +69,7 @@ function SearchHomeStack() {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen
         name="MapSearch"
-        component={require('./screens/MapSearchScreen').default}
+        component={MapSearchScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
@@ -185,7 +186,6 @@ function GuestTabs() {
         component={SearchHomeStack}
         options={{
           headerShown: false,
-          unmountOnBlur: true,
           tabBarIcon: ({ color, size }) => (
             <Feather name="search" size={size} color={color} />
           ),

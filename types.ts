@@ -71,6 +71,7 @@ export interface Home {
   id: string;
   title?: string | null;
   description?: string | null;
+  rating?: number | null;
   guests?: string | null;
   bedrooms?: string | null;
   bathrooms?: string | null;
