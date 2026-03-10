@@ -13,6 +13,7 @@ import {
   Linking,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { BannerCarousel } from '../components/BannerCarousel';
 import { useBanners } from '../lib/hooks/useBanners';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
@@ -62,6 +63,30 @@ const REGION_CODE_TO_SECTION: Record<string, RegionSectionKey> = REGION_SECTIONS
 const normalizeCountryCode = (value?: string | null) =>
   String(value ?? '').trim().toUpperCase();
 
+const EARTH_RADIUS_KM = 6371;
+const NEARBY_RADIUS_KM = 50;
+
+const toRadians = (value: number) => (value * Math.PI) / 180;
+
+const calculateDistanceInKm = (
+  fromLat: number,
+  fromLng: number,
+  toLat: number,
+  toLng: number
+) => {
+  const dLat = toRadians(toLat - fromLat);
+  const dLng = toRadians(toLng - fromLng);
+  const lat1 = toRadians(fromLat);
+  const lat2 = toRadians(toLat);
+
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.sin(dLng / 2) * Math.sin(dLng / 2) * Math.cos(lat1) * Math.cos(lat2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_KM * c;
+};
+
 export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
   const [loadingHomes, setLoadingHomes] = useState(true);
@@ -79,6 +104,13 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [bathrooms, setBathrooms] = useState(0);
   const [unavailableHomeIds, setUnavailableHomeIds] = useState<Set<string>>(new Set());
   const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [useNearbySearch, setUseNearbySearch] = useState(false);
+  const [requestingNearbyLocation, setRequestingNearbyLocation] = useState(false);
+  const [nearbyLocationError, setNearbyLocationError] = useState('');
+  const [userCoordinates, setUserCoordinates] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
   const { banners: medio1Banners } = useBanners(MEDIO1_TYPES);
   const { banners: medio2Banners } = useBanners(MEDIO2_TYPES);
   const [middleBannerAspectRatios, setMiddleBannerAspectRatios] = useState<Record<string, number>>({});
@@ -235,11 +267,87 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
+  const requestNearbyLocation = async () => {
+    setRequestingNearbyLocation(true);
+    setNearbyLocationError('');
+
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+
+      if (status !== 'granted') {
+        setUseNearbySearch(false);
+        setUserCoordinates(null);
+        setNearbyLocationError('Debes habilitar permiso de ubicación para usar Cerca de Mi.');
+        return;
+      }
+
+      const currentPosition = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      setUserCoordinates({
+        latitude: currentPosition.coords.latitude,
+        longitude: currentPosition.coords.longitude,
+      });
+      setUseNearbySearch(true);
+      setSearchLocation('');
+      setLocationQuery('');
+    } catch (error) {
+      console.error('Error obteniendo ubicación cercana:', error);
+      setUseNearbySearch(false);
+      setUserCoordinates(null);
+      setNearbyLocationError('No pudimos detectar tu ubicación actual. Intenta de nuevo.');
+    } finally {
+      setRequestingNearbyLocation(false);
+    }
+  };
+
   const filteredHomes = useMemo(() => {
     const normalizedLocation = searchLocation.trim().toLowerCase();
 
-    return homes.filter((home) => {
-      if (normalizedLocation) {
+    const homesByDistance =
+      useNearbySearch && userCoordinates
+        ? homes
+            .map((home) => {
+              if (typeof home.lat !== 'number' || typeof home.lng !== 'number') {
+                return null;
+              }
+
+              return {
+                home,
+                distanceKm: calculateDistanceInKm(
+                  userCoordinates.latitude,
+                  userCoordinates.longitude,
+                  home.lat,
+                  home.lng
+                ),
+              };
+            })
+            .filter(
+              (
+                entry
+              ): entry is {
+                home: Home;
+                distanceKm: number;
+              } => Boolean(entry)
+            )
+            .sort((a, b) => a.distanceKm - b.distanceKm)
+        : [];
+
+    const nearbyHomes = homesByDistance
+      .filter((entry) => entry.distanceKm <= NEARBY_RADIUS_KM)
+      .map((entry) => entry.home);
+
+    const fallbackNearestHomes = homesByDistance.slice(0, 9).map((entry) => entry.home);
+
+    const baseHomes = useNearbySearch
+      ? nearbyHomes.length > 0
+        ? nearbyHomes
+        : fallbackNearestHomes
+      : homes;
+
+    return baseHomes.filter((home) => {
+      if (!useNearbySearch && normalizedLocation) {
         const locationValue = [home.municipality, home.country, home.exactAddress]
           .filter(Boolean)
           .join(', ')
@@ -274,6 +382,8 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     });
   }, [
     homes,
+    useNearbySearch,
+    userCoordinates,
     searchLocation,
     guests,
     bedrooms,
@@ -311,12 +421,12 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   }, [filteredHomes]);
 
   const isPrimaryButtonDisabled = useMemo(() => {
-    if (searchStep === 0) return !searchLocation.trim();
+    if (searchStep === 0) return !searchLocation.trim() && !useNearbySearch;
     if (searchStep === 1) {
       return !checkInDate || !checkOutDate || checkOutDate < checkInDate;
     }
     return false;
-  }, [searchStep, searchLocation, checkInDate, checkOutDate]);
+  }, [searchStep, searchLocation, useNearbySearch, checkInDate, checkOutDate]);
 
   const formatDate = (date: Date | null) => {
     if (!date) return 'Sin fecha';
@@ -347,6 +457,9 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
   const clearSearchFilters = () => {
     setSearchLocation('');
+    setUseNearbySearch(false);
+    setNearbyLocationError('');
+    setUserCoordinates(null);
     setCheckInDate(null);
     setCheckOutDate(null);
     setGuests(1);
@@ -656,14 +769,48 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
             />
           </View>
 
+          <TouchableOpacity
+            style={[
+              styles.nearbyButton,
+              useNearbySearch && styles.nearbyButtonActive,
+              requestingNearbyLocation && styles.nearbyButtonDisabled,
+            ]}
+            onPress={requestNearbyLocation}
+            disabled={requestingNearbyLocation}
+          >
+            <Feather
+              name={requestingNearbyLocation ? 'loader' : 'navigation'}
+              size={16}
+              color={useNearbySearch ? '#9a3412' : '#334155'}
+            />
+            <Text style={[styles.nearbyButtonText, useNearbySearch && styles.nearbyButtonTextActive]}>
+              {requestingNearbyLocation ? 'Detectando ubicación...' : 'Cerca de Mi'}
+            </Text>
+            {useNearbySearch && !requestingNearbyLocation && (
+              <Feather name="check" size={16} color="#ea580c" />
+            )}
+          </TouchableOpacity>
+
+          {nearbyLocationError ? (
+            <Text style={styles.nearbyErrorText}>{nearbyLocationError}</Text>
+          ) : useNearbySearch ? (
+            <Text style={styles.nearbyHelperText}>
+              Mostrando alojamientos cercanos detectados por GPS.
+            </Text>
+          ) : null}
+
           <ScrollView style={styles.locationList} keyboardShouldPersistTaps="handled">
             {filteredLocationOptions.map((location) => {
-              const isSelected = searchLocation === location;
+              const isSelected = !useNearbySearch && searchLocation === location;
               return (
                 <TouchableOpacity
                   key={location}
                   style={[styles.locationItem, isSelected && styles.locationItemSelected]}
-                  onPress={() => setSearchLocation(location)}
+                  onPress={() => {
+                    setUseNearbySearch(false);
+                    setNearbyLocationError('');
+                    setSearchLocation(location);
+                  }}
                 >
                   <Text style={[styles.locationItemText, isSelected && styles.locationItemTextSelected]}>
                     {location}
@@ -796,10 +943,16 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   };
 
   const hasSearchValues =
-    !!searchLocation || !!checkInDate || !!checkOutDate || guests > 1 || bedrooms > 0 || bathrooms > 0;
+    useNearbySearch ||
+    !!searchLocation ||
+    !!checkInDate ||
+    !!checkOutDate ||
+    guests > 1 ||
+    bedrooms > 0 ||
+    bathrooms > 0;
 
   const searchTriggerText = hasSearchValues
-    ? `${searchLocation || 'Destino'} · ${formatDate(checkInDate)} - ${formatDate(checkOutDate)}`
+    ? `${useNearbySearch ? 'Cerca de Mi' : searchLocation || 'Destino'} · ${formatDate(checkInDate)} - ${formatDate(checkOutDate)}`
     : 'Empieza tu búsqueda';
 
   return (
@@ -1016,9 +1169,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   regionTitle: {
-    fontSize: 38,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: '#111827',
   },
   regionListWrapper: {
     position: 'relative',
@@ -1248,9 +1402,10 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   stepTitle: {
-    fontSize: 38,
+    fontSize: 20,
+    lineHeight: 28,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#111827',
     marginBottom: 16,
   },
   locationInputWrapper: {
@@ -1269,6 +1424,46 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#0f172a',
     paddingVertical: 0,
+  },
+  nearbyButton: {
+    marginTop: 12,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  nearbyButtonActive: {
+    borderColor: '#fdba74',
+    backgroundColor: '#fff7ed',
+  },
+  nearbyButtonDisabled: {
+    opacity: 0.7,
+  },
+  nearbyButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0f172a',
+    flex: 1,
+  },
+  nearbyButtonTextActive: {
+    color: '#9a3412',
+  },
+  nearbyHelperText: {
+    marginTop: 8,
+    marginBottom: 2,
+    fontSize: 13,
+    color: '#475569',
+  },
+  nearbyErrorText: {
+    marginTop: 8,
+    marginBottom: 2,
+    fontSize: 13,
+    color: '#dc2626',
   },
   locationList: {
     marginTop: 14,
