@@ -29,7 +29,8 @@
       "ios"
     ],
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-maps"
     ],
     "extra": {
       "eas": {

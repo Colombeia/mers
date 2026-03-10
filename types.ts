@@ -91,6 +91,8 @@ export interface Home {
   moderatedAt?: DateString | null;
   createdAt: DateString;
   userId?: string | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface AmenityCategory {

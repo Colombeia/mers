@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { appFetch, supabase } from './supabase';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -67,7 +67,7 @@ const getPublicIP = async () => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 segundos timeout
     
-    const response = await fetch('https://api.ipify.org?format=json', {
+    const response = await appFetch('https://api.ipify.org?format=json', {
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -89,7 +89,7 @@ const getLocationFromIP = async (ip: string | null) => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 segundos timeout
     
-    const response = await fetch(`https://ipapi.co/${ip}/json/`, {
+    const response = await appFetch(`https://ipapi.co/${ip}/json/`, {
       signal: controller.signal,
     });
     clearTimeout(timeoutId);

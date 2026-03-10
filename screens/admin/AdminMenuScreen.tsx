@@ -163,7 +163,6 @@ const AdminMenuScreen = ({ navigation }: any) => {
           {menuItems.map((item) => (
             <MenuItem key={item.id} item={item} />
           ))}
-          ))}
         </View>
 
         <View style={styles.alertBox}>

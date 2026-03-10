@@ -582,9 +582,6 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
               <Text style={styles.summaryLabel}>Subtotal</Text>
               <Text style={styles.summaryValue}>{formatMoney(subtotal)}</Text>
             </View>
-            <View style={styles.summaryRow}>
-              // ...existing code...
-            </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
               <Text style={styles.summaryTotalLabel}>Total</Text>

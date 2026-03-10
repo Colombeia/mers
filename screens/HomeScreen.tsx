@@ -10,9 +10,11 @@ import {
   Image,
   Modal,
   TextInput,
+  Linking,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { BannerCarousel } from '../components/BannerCarousel';
+import { useBanners } from '../lib/hooks/useBanners';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home, PublishStatus } from '../types';
 
@@ -24,6 +26,41 @@ interface HomeScreenProps {
 type SearchStep = 0 | 1 | 2;
 
 const STEP_LABELS = ['Dónde', 'Cuándo', 'Quién'];
+const MEDIO1_TYPES = ['MEDIO1'] as const;
+const MEDIO2_TYPES = ['MEDIO2'] as const;
+
+const REGION_SECTIONS = [
+  {
+    key: 'centro',
+    title: 'Región Centro',
+    codes: ['CC', 'MI', 'AR', 'CA', 'VA', 'CO', 'GU'],
+  },
+  {
+    key: 'oriente',
+    title: 'Región Oriente',
+    codes: ['AN', 'SU', 'MO', 'NE', 'BO', 'DA', 'AM'],
+  },
+  {
+    key: 'occidente',
+    title: 'Región Occidente',
+    codes: ['ZU', 'TA', 'ME', 'TR', 'LA', 'YA', 'PO', 'BA', 'AP', 'FA'],
+  },
+] as const;
+
+type RegionSectionKey = (typeof REGION_SECTIONS)[number]['key'];
+
+const REGION_CODE_TO_SECTION: Record<string, RegionSectionKey> = REGION_SECTIONS.reduce(
+  (acc, section) => {
+    section.codes.forEach((code) => {
+      acc[code] = section.key;
+    });
+    return acc;
+  },
+  {} as Record<string, RegionSectionKey>
+);
+
+const normalizeCountryCode = (value?: string | null) =>
+  String(value ?? '').trim().toUpperCase();
 
 export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
@@ -42,6 +79,46 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [bathrooms, setBathrooms] = useState(0);
   const [unavailableHomeIds, setUnavailableHomeIds] = useState<Set<string>>(new Set());
   const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const { banners: medio1Banners } = useBanners(MEDIO1_TYPES);
+  const { banners: medio2Banners } = useBanners(MEDIO2_TYPES);
+  const [middleBannerAspectRatios, setMiddleBannerAspectRatios] = useState<Record<string, number>>({});
+
+  const middleBanners = useMemo(() => {
+    const uniqueById = new Map<string, (typeof medio1Banners)[number]>();
+
+    [...medio1Banners, ...medio2Banners].forEach((banner) => {
+      if (!uniqueById.has(banner.id)) {
+        uniqueById.set(banner.id, banner);
+      }
+    });
+
+    return Array.from(uniqueById.values());
+  }, [medio1Banners, medio2Banners]);
+
+  useEffect(() => {
+    middleBanners.forEach((banner) => {
+      if (!banner.imageUrl) return;
+
+      Image.getSize(
+        banner.imageUrl,
+        (width, height) => {
+          if (!width || !height) return;
+
+          const ratio = width / height;
+          setMiddleBannerAspectRatios((prev) => {
+            if (prev[banner.id]) return prev;
+            return { ...prev, [banner.id]: ratio };
+          });
+        },
+        () => {
+          setMiddleBannerAspectRatios((prev) => {
+            if (prev[banner.id]) return prev;
+            return { ...prev, [banner.id]: 5.2 };
+          });
+        }
+      );
+    });
+  }, [middleBanners]);
 
   useEffect(() => {
     loadHomes();
@@ -206,6 +283,33 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     unavailableHomeIds,
   ]);
 
+  const homesByRegion = useMemo(() => {
+    const byRegion: Record<RegionSectionKey, Home[]> = {
+      centro: [],
+      oriente: [],
+      occidente: [],
+    };
+    const otherHomes: Home[] = [];
+
+    filteredHomes.forEach((home) => {
+      const code = normalizeCountryCode(home.country);
+      const regionKey = REGION_CODE_TO_SECTION[code];
+
+      if (regionKey) {
+        if (byRegion[regionKey].length < 9) {
+          byRegion[regionKey].push(home);
+        }
+        return;
+      }
+
+      if (otherHomes.length < 9) {
+        otherHomes.push(home);
+      }
+    });
+
+    return { byRegion, otherHomes };
+  }, [filteredHomes]);
+
   const isPrimaryButtonDisabled = useMemo(() => {
     if (searchStep === 0) return !searchLocation.trim();
     if (searchStep === 1) {
@@ -338,19 +442,59 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     navigation.navigate('HomeDetail', { homeId });
   };
 
-  const renderHomeCard = (home: Home) => {
+  const normalizeExternalUrl = (rawUrl: string): string | null => {
+    const trimmed = rawUrl?.trim().replace(/^['\"]|['\"]$/g, '');
+    if (!trimmed) return null;
+
+    const hasScheme = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed);
+    const withScheme = hasScheme ? trimmed : `https://${trimmed}`;
+
+    try {
+      return encodeURI(withScheme);
+    } catch {
+      return withScheme;
+    }
+  };
+
+  const handleOpenBannerUrl = async (rawUrl: string) => {
+    const normalizedUrl = normalizeExternalUrl(rawUrl);
+    if (!normalizedUrl) return;
+
+    try {
+      const canOpen = await Linking.canOpenURL(normalizedUrl);
+      if (!canOpen) {
+        console.warn('URL no soportada para banner:', normalizedUrl);
+        return;
+      }
+
+      await Linking.openURL(normalizedUrl);
+    } catch (error) {
+      console.warn('Error abriendo URL de banner:', error);
+    }
+  };
+
+  const renderHomeCard = (home: Home, layout: 'vertical' | 'horizontal' = 'vertical') => {
+    const isHorizontal = layout === 'horizontal';
     const imageUrl = getPublicImageUrl(home.photo);
     const hasError = imageErrors[home.id] || false;
 
     return (
       <TouchableOpacity
         key={home.id}
-        style={styles.homeCard}
+        style={[
+          styles.homeCard,
+          isHorizontal ? styles.homeCardHorizontal : styles.homeCardVertical,
+        ]}
         activeOpacity={0.92}
         onPress={() => handleOpenHome(home.id)}
         disabled={!canOpenDetail}
       >
-        <View style={styles.imageContainer}>
+        <View
+          style={[
+            styles.imageContainer,
+            isHorizontal ? styles.imageContainerHorizontal : styles.imageContainerVertical,
+          ]}
+        >
           {imageUrl && !hasError ? (
             <Image
               source={{ uri: imageUrl }}
@@ -413,6 +557,60 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
           </View>
         </View>
       </TouchableOpacity>
+    );
+  };
+
+  const renderMiddleBanner = (banner: (typeof medio1Banners)[number] | null) => {
+    if (!banner) return null;
+
+    const hasUrl = !!banner.url?.trim();
+    const aspectRatio = middleBannerAspectRatios[banner.id] || 5.2;
+
+    return (
+      <TouchableOpacity
+        key={banner.id}
+        style={styles.middleBannerTouchable}
+        activeOpacity={0.9}
+        onPress={() => {
+          if (hasUrl) {
+            handleOpenBannerUrl(banner.url);
+          }
+        }}
+        disabled={!hasUrl}
+      >
+        <Image
+          source={{ uri: banner.imageUrl }}
+          style={[styles.middleBannerImage, { aspectRatio }]}
+          resizeMode="contain"
+        />
+      </TouchableOpacity>
+    );
+  };
+
+  const renderRegionSection = (title: string, regionHomes: Home[]) => {
+    if (regionHomes.length === 0) return null;
+
+    return (
+      <View key={title} style={styles.regionSection}>
+        <View style={styles.regionHeader}>
+          <Text style={styles.regionTitle}>{title}</Text>
+          <Feather name="chevron-right" size={24} color="#0f172a" />
+        </View>
+
+        <View style={styles.regionListWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.regionListContent}
+          >
+            {regionHomes.map((home) => renderHomeCard(home, 'horizontal'))}
+          </ScrollView>
+
+          <View pointerEvents="none" style={styles.regionListArrowHint}>
+            <Feather name="chevron-right" size={18} color="#475569" />
+          </View>
+        </View>
+      </View>
     );
   };
 
@@ -635,7 +833,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>
-              {hasSearchValues ? `Resultados (${filteredHomes.length})` : 'Alojamientos destacados'}
+              {hasSearchValues ? `Resultados (${filteredHomes.length})` : 'Alojamientos por región'}
             </Text>
           </View>
 
@@ -656,8 +854,19 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
                   : 'No hay propiedades disponibles'}
               </Text>
             </View>
+          ) : hasSearchValues ? (
+            filteredHomes.map((home) => renderHomeCard(home, 'vertical'))
           ) : (
-            filteredHomes.map((home) => renderHomeCard(home))
+            <>
+              {renderRegionSection('Región Centro', homesByRegion.byRegion.centro)}
+              {renderMiddleBanner(medio1Banners[0] ?? null)}
+
+              {renderRegionSection('Región Oriente', homesByRegion.byRegion.oriente)}
+              {renderMiddleBanner(medio2Banners[0] ?? null)}
+
+              {renderRegionSection('Región Occidente', homesByRegion.byRegion.occidente)}
+              {renderRegionSection('Otras Regiones', homesByRegion.otherHomes)}
+            </>
           )}
         </View>
       </ScrollView>
@@ -797,6 +1006,50 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1e293b',
   },
+  regionSection: {
+    marginBottom: 20,
+  },
+  regionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  regionTitle: {
+    fontSize: 38,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  regionListWrapper: {
+    position: 'relative',
+  },
+  regionListContent: {
+    paddingRight: 20,
+  },
+  regionListArrowHint: {
+    position: 'absolute',
+    right: 0,
+    top: '45%',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  middleBannerTouchable: {
+    width: '100%',
+    alignSelf: 'stretch',
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 24,
+  },
+  middleBannerImage: {
+    width: '100%',
+  },
   filterInfoText: {
     fontSize: 13,
     color: '#64748b',
@@ -808,16 +1061,28 @@ const styles = StyleSheet.create({
   },
   homeCard: {
     backgroundColor: '#ffffff',
-    marginBottom: 16,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: '#e5e7eb',
   },
+  homeCardVertical: {
+    marginBottom: 16,
+  },
+  homeCardHorizontal: {
+    width: 280,
+    marginRight: 12,
+    marginBottom: 4,
+  },
   imageContainer: {
     position: 'relative',
     width: '100%',
+  },
+  imageContainerVertical: {
     height: 220,
+  },
+  imageContainerHorizontal: {
+    height: 170,
   },
   homeImage: {
     width: '100%',

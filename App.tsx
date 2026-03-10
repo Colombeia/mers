@@ -5,7 +5,12 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Feather } from "@expo/vector-icons";
 import React, { useState, useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { supabase } from "./lib/supabase";
+import {
+  supabase,
+  clearSupabaseSession,
+  checkSupabaseConnectivity,
+  resolvedSupabaseUrl,
+} from "./lib/supabase";
 import { UserRole } from "./types";
 
 // Auth Screens
@@ -62,9 +67,9 @@ function SearchHomeStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen
-        name="SearchHome"
-        component={HomeScreen}
-        initialParams={{ openSearchOnMount: true }}
+        name="MapSearch"
+        component={require('./screens/MapSearchScreen').default}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="HomeDetail"
@@ -345,24 +350,57 @@ export default function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Verificar sesión actual
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    checkSupabaseConnectivity().then((result) => {
+      console.log("Supabase connectivity startup check:", {
+        url: resolvedSupabaseUrl,
+        ok: result.ok,
+        status: result.status,
+        error: result.error,
+      });
+    });
+
+    // Verificar sesión actual con manejo de errores
+    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (error) {
+        console.error('Error al obtener sesión:', error);
+        // Limpiar sesión corrupta si hay error de refresh token
+        if (error.message?.includes('refresh_token_not_found') || 
+            error.message?.includes('Invalid Refresh Token')) {
+          console.log('Limpiando sesión corrupta...');
+          await clearSupabaseSession();
+          await supabase.auth.signOut();
+        }
+        setLoading(false);
+        return;
+      }
+      
       if (session) {
         loadUserRole(session.user.id);
       } else {
         setLoading(false);
       }
+    }).catch(async (err) => {
+      console.error('Error inesperado al verificar sesión:', err);
+      // Limpiar por si acaso
+      await clearSupabaseSession();
+      setLoading(false);
     });
 
     // Escuchar cambios en la autenticación
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        console.log('Auth state change:', event);
+        
         if (event === "SIGNED_IN" && session) {
           await loadUserRole(session.user.id);
         } else if (event === "SIGNED_OUT") {
           setIsAuthenticated(false);
           setUserRole(null);
           setLoading(false);
+        } else if (event === "TOKEN_REFRESHED" && session) {
+          console.log('Token refrescado exitosamente');
+        } else if (event === "USER_UPDATED" && session) {
+          console.log('Usuario actualizado');
         }
       }
     );
