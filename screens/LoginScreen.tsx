@@ -95,16 +95,9 @@ export default function LoginScreen({ route }: any) {
         }
         // No necesitamos navegar, App.tsx detectará el cambio automáticamente
       } else {
-        // Registrarse
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-        });
-        if (error) throw error;
-        Alert.alert(
-          'Éxito',
-          'Cuenta creada. Revisa tu email para confirmar tu cuenta.'
-        );
+        // El registro principal se realiza en RegisterScreen para usar el endpoint backend seguro.
+        navigation.navigate('Register');
+        return;
       }
     } catch (error: any) {
       console.warn('Login error details:', {
