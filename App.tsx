@@ -348,10 +348,11 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  console.log("[App] Componente montado");
 
   useEffect(() => {
     checkSupabaseConnectivity().then((result) => {
-      console.log("Supabase connectivity startup check:", {
+      console.log("[App] Supabase connectivity startup check:", {
         url: resolvedSupabaseUrl,
         ok: result.ok,
         status: result.status,
@@ -362,11 +363,11 @@ export default function App() {
     // Verificar sesión actual con manejo de errores
     supabase.auth.getSession().then(async ({ data: { session }, error }) => {
       if (error) {
-        console.error('Error al obtener sesión:', error);
+        console.error('[App] Error al obtener sesión:', error);
         // Limpiar sesión corrupta si hay error de refresh token
         if (error.message?.includes('refresh_token_not_found') || 
             error.message?.includes('Invalid Refresh Token')) {
-          console.log('Limpiando sesión corrupta...');
+          console.log('[App] Limpiando sesión corrupta...');
           await clearSupabaseSession();
           await supabase.auth.signOut();
         }
@@ -375,12 +376,14 @@ export default function App() {
       }
       
       if (session) {
+        console.log('[App] Sesión encontrada, cargando rol...');
         loadUserRole(session.user.id);
       } else {
+        console.log('[App] No hay sesión, mostrando pantallas de auth');
         setLoading(false);
       }
     }).catch(async (err) => {
-      console.error('Error inesperado al verificar sesión:', err);
+      console.error('[App] Error inesperado al verificar sesión:', err);
       // Limpiar por si acaso
       await clearSupabaseSession();
       setLoading(false);
@@ -389,18 +392,19 @@ export default function App() {
     // Escuchar cambios en la autenticación
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        console.log('Auth state change:', event);
-        
+        console.log('[App] Auth state change:', event);
         if (event === "SIGNED_IN" && session) {
+          console.log('[App] Usuario autenticado, cargando rol...');
           await loadUserRole(session.user.id);
         } else if (event === "SIGNED_OUT") {
+          console.log('[App] Usuario salió, limpiando estado');
           setIsAuthenticated(false);
           setUserRole(null);
           setLoading(false);
         } else if (event === "TOKEN_REFRESHED" && session) {
-          console.log('Token refrescado exitosamente');
+          console.log('[App] Token refrescado exitosamente');
         } else if (event === "USER_UPDATED" && session) {
-          console.log('Usuario actualizado');
+          console.log('[App] Usuario actualizado');
         }
       }
     );
@@ -410,6 +414,7 @@ export default function App() {
 
   const loadUserRole = async (userId: string) => {
     try {
+      console.log('[App] Consultando rol del usuario en Supabase...');
       const { data, error } = await supabase
         .from("User")
         .select("role")
@@ -419,25 +424,27 @@ export default function App() {
       if (error) throw error;
 
       if (data && data.role) {
+        console.log('[App] Rol encontrado:', data.role);
         setUserRole(data.role as UserRole);
         setIsAuthenticated(true);
       } else {
-        // Si no existe el usuario, asignar rol por defecto GUEST
-        console.warn("Usuario no encontrado en tabla User, usando rol por defecto GUEST");
+        console.warn("[App] Usuario no encontrado en tabla User, usando rol por defecto GUEST");
         setUserRole(UserRole.GUEST);
         setIsAuthenticated(true);
       }
     } catch (error) {
-      console.error("Error al cargar rol del usuario:", error);
+      console.error("[App] Error al cargar rol del usuario:", error);
       // En caso de error, permitir acceso como GUEST
       setUserRole(UserRole.GUEST);
       setIsAuthenticated(true);
     } finally {
       setLoading(false);
+      console.log('[App] Finalizó carga de rol, loading:', loading);
     }
   };
 
   if (loading) {
+    console.log('[App] Mostrando ActivityIndicator, loading:', loading);
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator size="large" color="#ea580c" />

@@ -15,7 +15,7 @@ import { Feather } from '@expo/vector-icons';
 import { checkSupabaseConnectivity, supabase } from '../lib/supabase';
 import { createUserSession } from '../lib/sessions';
 
-export default function LoginScreen({ route }: any) {
+export default function LoginScreen({ navigation, route }: any) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLogin, setIsLogin] = useState(true);
@@ -129,7 +129,6 @@ export default function LoginScreen({ route }: any) {
           />
         </View>
         <View style={styles.header}>
-          <Text style={styles.title}>Zerkka</Text>
           <Text style={styles.subtitle}>
             {isLogin ? 'Inicia sesión' : 'Crea tu cuenta'}
           </Text>
@@ -194,7 +193,15 @@ export default function LoginScreen({ route }: any) {
             <Text style={styles.switchText}>
               {isLogin ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}
             </Text>
-            <TouchableOpacity onPress={() => setIsLogin(!isLogin)}>
+            <TouchableOpacity
+              onPress={() => {
+                if (isLogin) {
+                  navigation.navigate('Register');
+                  return;
+                }
+                setIsLogin(true);
+              }}
+            >
               <Text style={styles.switchLink}>
                 {isLogin ? 'Regístrate' : 'Inicia sesión'}
               </Text>
@@ -227,12 +234,6 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: 48,
-  },
-  title: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    color: '#ea580c',
-    marginBottom: 8,
   },
   subtitle: {
     fontSize: 18,
