@@ -241,6 +241,7 @@ function HostTabs() {
         name="Inicio"
         component={HomeScreen}
         options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="home" size={size} color={color} />
           ),

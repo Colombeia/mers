@@ -8,12 +8,15 @@ import {
   TouchableOpacity,
   Image,
   Linking,
+  TextInput,
+  Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { BannerCarousel } from '../components/BannerCarousel';
 import { useBanners } from '../lib/hooks/useBanners';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
-import { Home, PublishStatus } from '../types';
+import { Home, PublishStatus, User } from '../types';
 
 interface HomeScreenProps {
   navigation?: any;
@@ -96,6 +99,8 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
   const [loadingHomes, setLoadingHomes] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const { banners: medio1Banners } = useBanners(MEDIO1_TYPES);
   const { banners: medio2Banners } = useBanners(MEDIO2_TYPES);
@@ -139,8 +144,35 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   }, [middleBanners]);
 
   useEffect(() => {
+    loadCurrentUser();
     loadHomes();
   }, []);
+
+  const loadCurrentUser = async () => {
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData?.user?.id) {
+        return;
+      }
+
+      const { data: userProfile, error } = await supabase
+        .from('User')
+        .select('*')
+        .eq('id', authData.user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.warn('Error cargando usuario actual en Home:', error);
+        return;
+      }
+
+      if (userProfile) {
+        setCurrentUser(userProfile as User);
+      }
+    } catch (error) {
+      console.warn('Error inesperado cargando usuario actual en Home:', error);
+    }
+  };
 
   const loadHomes = async () => {
     try {
@@ -170,6 +202,39 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
 
   const canOpenDetail =
     navigation?.getState?.()?.routeNames?.includes('HomeDetail') || false;
+
+  const displayName = useMemo(() => {
+    const firstName = currentUser?.firstName?.trim();
+    if (firstName) {
+      return firstName;
+    }
+
+    const emailPrefix = currentUser?.email?.split('@')[0]?.trim();
+    return emailPrefix || 'Usuario';
+  }, [currentUser]);
+
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
+  const hasActiveSearch = normalizedSearchQuery.length > 0;
+
+  const filteredHomes = useMemo(() => {
+    if (!hasActiveSearch) {
+      return homes;
+    }
+
+    return homes.filter((home) => {
+      const searchableFields = [
+        home.title,
+        home.municipality,
+        home.exactAddress,
+        home.categoryName,
+        getStateLabel(home.country),
+      ];
+
+      return searchableFields.some((field) =>
+        String(field ?? '').toLowerCase().includes(normalizedSearchQuery)
+      );
+    });
+  }, [hasActiveSearch, homes, normalizedSearchQuery]);
 
   const homesByRegion = useMemo(() => {
     const byRegion: Record<RegionSectionKey, Home[]> = {
@@ -240,6 +305,30 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     } catch (error) {
       console.warn('Error abriendo URL de banner:', error);
     }
+  };
+
+  const navigateToRoute = (routeName: string) => {
+    let currentNavigation = navigation;
+
+    while (currentNavigation) {
+      const routeNames = currentNavigation.getState?.()?.routeNames ?? [];
+      if (routeNames.includes(routeName)) {
+        currentNavigation.navigate(routeName);
+        return true;
+      }
+
+      currentNavigation = currentNavigation.getParent?.();
+    }
+
+    return false;
+  };
+
+  const handleLanguagePress = () => {
+    Alert.alert('Idioma', 'El selector de idioma se homologará con la versión web en un siguiente paso.');
+  };
+
+  const handleOpenUserMenu = () => {
+    navigateToRoute('Perfil');
   };
 
   const renderHomeCard = (home: Home, layout: 'vertical' | 'horizontal' = 'vertical') => {
@@ -383,86 +472,216 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     );
   };
 
+  const emptyHomesMessage = hasActiveSearch
+    ? 'No encontramos alojamientos para esa búsqueda'
+    : 'No hay propiedades disponibles';
+
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <View style={styles.logoContainer}>
-          <Image
-            source={require('../assets/zercalogo.webp')}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-        </View>
-      </View>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.content}>
+          <View style={styles.topBar}>
+            <View style={styles.brandSection}>
+              <Image
+                source={require('../assets/z.webp')}
+                style={styles.brandIcon}
+                resizeMode="contain"
+              />
+              <Text style={styles.greetingText} numberOfLines={1}>
+                Hola, {displayName}
+              </Text>
+            </View>
 
-      <View style={styles.content}>
-        <Text style={styles.title}>Bienvenido a Zerkka</Text>
-        <Text style={styles.subtitle}>Descubre espacios únicos para hospedarte</Text>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.languageButton}
+                activeOpacity={0.88}
+                onPress={handleLanguagePress}
+              >
+                <Feather name="globe" size={18} color="#111827" />
+                <Text style={styles.languageButtonText}>ES</Text>
+              </TouchableOpacity>
 
-        <BannerCarousel />
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Alojamientos por región</Text>
-        </View>
-
-        {loadingHomes ? (
-          <View style={styles.loadingHomesContainer}>
-            <ActivityIndicator size="large" color="#ea580c" />
+              <TouchableOpacity
+                style={styles.userButton}
+                activeOpacity={0.88}
+                onPress={handleOpenUserMenu}
+              >
+                {currentUser?.profileImage ? (
+                  <Image source={{ uri: currentUser.profileImage }} style={styles.userAvatarImage} />
+                ) : (
+                  <Feather name="user" size={20} color="#475569" />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
-        ) : homes.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Feather name="home" size={40} color="#cbd5e1" />
-            <Text style={styles.emptyText}>No hay propiedades disponibles</Text>
+
+          <View style={styles.searchBox}>
+            <Feather name="search" size={20} color="#64748b" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Buscar destino, ciudad..."
+              placeholderTextColor="#64748b"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              autoCorrect={false}
+              returnKeyType="search"
+            />
           </View>
-        ) : (
-          <>
-            {renderRegionSection('Región Centro', homesByRegion.byRegion.centro)}
-            {renderMiddleBanner(medio1Banners[0] ?? null)}
 
-            {renderRegionSection('Región Oriente', homesByRegion.byRegion.oriente)}
-            {renderMiddleBanner(medio2Banners[0] ?? null)}
+          <BannerCarousel />
 
-            {renderRegionSection('Región Occidente', homesByRegion.byRegion.occidente)}
-            {renderRegionSection('Otras Regiones', homesByRegion.otherHomes)}
-          </>
-        )}
-      </View>
-    </ScrollView>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>
+              {hasActiveSearch ? 'Resultados de búsqueda' : 'Alojamientos por región'}
+            </Text>
+            {hasActiveSearch ? (
+              <Text style={styles.sectionSubtitle}>
+                {filteredHomes.length} {filteredHomes.length === 1 ? 'resultado' : 'resultados'}
+              </Text>
+            ) : null}
+          </View>
+
+          {loadingHomes ? (
+            <View style={styles.loadingHomesContainer}>
+              <ActivityIndicator size="large" color="#ea580c" />
+            </View>
+          ) : hasActiveSearch ? (
+            filteredHomes.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Feather name="search" size={40} color="#cbd5e1" />
+                <Text style={styles.emptyText}>{emptyHomesMessage}</Text>
+              </View>
+            ) : (
+              filteredHomes.map((home) => renderHomeCard(home, 'vertical'))
+            )
+          ) : homes.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Feather name="home" size={40} color="#cbd5e1" />
+              <Text style={styles.emptyText}>{emptyHomesMessage}</Text>
+            </View>
+          ) : (
+            <>
+              {renderRegionSection('Región Centro', homesByRegion.byRegion.centro)}
+              {renderMiddleBanner(medio1Banners[0] ?? null)}
+
+              {renderRegionSection('Región Oriente', homesByRegion.byRegion.oriente)}
+              {renderMiddleBanner(medio2Banners[0] ?? null)}
+
+              {renderRegionSection('Región Occidente', homesByRegion.byRegion.occidente)}
+              {renderRegionSection('Otras Regiones', homesByRegion.otherHomes)}
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  header: {
-    paddingTop: 16,
-    paddingBottom: 16,
-    alignItems: 'center',
-  },
-  logoContainer: {
-    alignItems: 'center',
-  },
-  logo: {
-    width: 150,
-    height: 75,
-  },
-  content: {
-    paddingHorizontal: 14,
-    paddingTop: 16,
+  scrollContent: {
     paddingBottom: 24,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1E293B',
-    marginBottom: 4,
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
-  subtitle: {
-    fontSize: 15,
-    color: '#64748B',
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 16,
+    gap: 12,
+  },
+  brandSection: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  brandIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    marginRight: 12,
+  },
+  greetingText: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  languageButton: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  languageButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  userButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 22,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#d7dee8',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 18,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  searchInput: {
+    flex: 1,
+    marginLeft: 12,
+    paddingVertical: 0,
+    fontSize: 16,
+    color: '#0f172a',
   },
   sectionHeader: {
     marginTop: 10,
@@ -472,6 +691,11 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: '#1e293b',
+  },
+  sectionSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginTop: 4,
   },
   regionSection: {
     marginBottom: 20,
