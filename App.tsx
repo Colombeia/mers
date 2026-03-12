@@ -21,7 +21,7 @@ import RegisterScreen from "./screens/RegisterScreen";
 // Dashboard Screens
 import GuestDashboardScreen from "./screens/GuestDashboardScreen";
 import HostDashboardScreen from "./screens/HostDashboardScreen";
-import { AdminNavigator } from "./screens/admin/AdminNavigator";
+import AdminNavigator from "./screens/admin/AdminNavigator";
 import BanerDashboardScreen from "./screens/BanerDashboardScreen";
 
 // Shared Screens

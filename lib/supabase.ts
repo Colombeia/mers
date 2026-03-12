@@ -61,7 +61,14 @@ const safeSupabaseAnonKey = normalizedSupabaseAnonKey || 'public-anon-key-placeh
 export const resolvedSupabaseUrl = safeSupabaseUrl;
 
 const trackedFetch: typeof fetch = async (input, init) => {
-  const requestUrl = typeof input === 'string' ? input : input?.url;
+  const requestUrl =
+    typeof input === 'string'
+      ? input
+      : input instanceof Request
+      ? input.url
+      : input instanceof URL
+      ? input.href
+      : undefined;
   try {
     return await fetch(input as any, init);
   } catch (error) {

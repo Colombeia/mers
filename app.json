@@ -37,6 +37,9 @@
       },
       "EXPO_PUBLIC_SUPABASE_URL": "https://hxdhkbiwhrroeffxyxfz.supabase.co",
       "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_mPB3WjuwW1MjByo9U3MWWg_9GGkwctw"
+    },
+    "updates": {
+      "enabled": true
     }
   }
 }
