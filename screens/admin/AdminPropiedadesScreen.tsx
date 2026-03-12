@@ -13,16 +13,26 @@ import { Feather } from '@expo/vector-icons';
 
 const AdminPropiedadesScreen = () => {
   const [searchText, setSearchText] = useState('');
-  const [propiedades] = useState([
-    { id: '1', titulo: 'Casa en la playa', ubicacion: 'Margarita', precio: 150, estado: 'aprobada', anfitrion: 'Juan', registro: '2024-01-15' },
-    { id: '2', titulo: 'Apartamento céntrico', ubicacion: 'CABA', precio: 200, estado: 'pendiente', anfitrion: 'María', registro: '2024-02-20' },
-    { id: '3', titulo: 'Cabaña en montaña', ubicacion: 'Mérida', precio: 120, estado: 'aprobada', anfitrion: 'Carlos', registro: '2024-02-10' },
-    { id: '4', titulo: 'Penthouse lujo', ubicacion: 'CCS', precio: 300, estado: 'rechazada', anfitrion: 'Ana', registro: '2024-01-05' },
-  ]);
+  const [propiedades, setPropiedades] = useState([]);
+
+  React.useEffect(() => {
+    async function fetchPropiedades() {
+      const { data, error } = await supabase
+        .from('properties')
+        .select('*');
+      if (error) {
+        console.error('Error cargando propiedades:', error);
+        setPropiedades([]);
+      } else {
+        setPropiedades(data || []);
+      }
+    }
+    fetchPropiedades();
+  }, []);
 
   const filteredPropiedades = propiedades.filter(p =>
-    p.titulo.toLowerCase().includes(searchText.toLowerCase()) ||
-    p.ubicacion.toLowerCase().includes(searchText.toLowerCase())
+    (p.title?.toLowerCase().includes(searchText.toLowerCase()) ||
+    p.address?.toLowerCase().includes(searchText.toLowerCase()))
   );
 
   const getEstadoColor = (estado: string) => {
@@ -40,24 +50,27 @@ const AdminPropiedadesScreen = () => {
 
   const renderPropiedad = ({ item }: any) => (
     <View style={styles.propiedadCard}>
-      <View style={[styles.propiedadImage, { backgroundColor: '#e2e8f0' }]}>
+      <View style={[styles.propiedadImage, { backgroundColor: '#e2e8f0' }]}> 
         <Feather name="image" size={32} color="#cbd5e1" />
       </View>
       <View style={styles.propiedadInfo}>
-        <Text style={styles.propiedadTitulo}>{item.titulo}</Text>
+        <Text style={styles.propiedadTitulo}>{item.title || 'Sin título'}</Text>
         <View style={styles.propiedadDetails}>
           <Feather name="map-pin" size={14} color="#64748b" />
-          <Text style={styles.propiedadUbicacion}>{item.ubicacion}</Text>
+          <Text style={styles.propiedadUbicacion}>{item.address || 'Sin dirección'}</Text>
         </View>
-        <Text style={styles.propiedadPrecio}>${item.precio}/noche</Text>
+        <Text style={styles.propiedadPrecio}>${item.price || 0}/noche</Text>
+        <Text style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>
+          Categoría: {item.categoryName || 'Sin categoría'}
+        </Text>
         <View style={styles.propiedadFooter}>
-          <Text style={styles.propiedadAnfitrion}>Por: {item.anfitrion}</Text>
-          <View style={[styles.estadoTag, { backgroundColor: `${getEstadoColor(item.estado)}20` }]}>
-            <Text style={[styles.estadoText, { color: getEstadoColor(item.estado) }]}>{item.estado}</Text>
+          <Text style={styles.propiedadAnfitrion}>Por: {item.userId || 'Sin anfitrión'}</Text>
+          <View style={[styles.estadoTag, { backgroundColor: `${getEstadoColor(item.estado || '')}20` }]}> 
+            <Text style={[styles.estadoText, { color: getEstadoColor(item.estado || '') }]}>{item.estado || 'Sin estado'}</Text>
           </View>
         </View>
       </View>
-      <TouchableOpacity style={styles.actionIcon}>
+      <TouchableOpacity style={styles.actionIcon}> 
         <Feather name="more-vertical" size={20} color="#cbd5e1" />
       </TouchableOpacity>
     </View>

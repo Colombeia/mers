@@ -96,6 +96,8 @@ const getStateLabel = (value?: string | null) => {
 };
 
 export default function HomeScreen({ navigation }: HomeScreenProps) {
+    const [categories, setCategories] = useState([]);
+    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [homes, setHomes] = useState<Home[]>([]);
   const [loadingHomes, setLoadingHomes] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
@@ -119,6 +121,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   }, [medio1Banners, medio2Banners]);
 
   useEffect(() => {
+      loadCategories();
     middleBanners.forEach((banner) => {
       if (!banner.imageUrl) return;
 
@@ -175,6 +178,52 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   };
 
   const loadHomes = async () => {
+        try {
+          let query = supabase
+            .from('Home')
+            .select('*')
+            .eq('publishStatus', PublishStatus.APPROVED)
+            .eq('addedCategory', true)
+            .eq('addedLocation', true)
+            .eq('addedDescription', true)
+            .order('createdAt', { ascending: false });
+
+          if (selectedCategory) {
+            query = query.eq('categoryName', selectedCategory);
+          }
+
+          const { data: homesData, error: homesError } = await query;
+
+          if (homesError) {
+            console.error('Error cargando propiedades en Home:', homesError);
+            setHomes([]);
+            return;
+          }
+
+          setHomes(homesData || []);
+        } catch (error) {
+          console.error('Error inesperado cargando propiedades en Home:', error);
+          setHomes([]);
+        } finally {
+          setLoadingHomes(false);
+        }
+      const loadCategories = async () => {
+        try {
+          const { data, error } = await supabase
+            .from('property_types')
+            .select('*')
+            .order('name', { ascending: true });
+          if (error) {
+            console.error('Error cargando categorías:', error);
+            setCategories([]);
+          } else {
+            setCategories(data || []);
+          }
+        } catch (error) {
+          console.error('Error inesperado cargando categorías:', error);
+          setCategories([]);
+        }
+      };
     try {
       const { data: homesData, error: homesError } = await supabase
         .from('Home')
@@ -457,6 +506,33 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
 
         <View style={styles.regionListWrapper}>
           <ScrollView
+                  {/* Barra de categorías */}
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 8 }}>
+                    <TouchableOpacity
+                      style={{ alignItems: 'center', marginHorizontal: 12 }}
+                      onPress={() => {
+                        setSelectedCategory(null);
+                        loadHomes();
+                      }}
+                    >
+                      <Feather name="flame" size={24} color={selectedCategory === null ? '#ea580c' : '#64748b'} />
+                      <Text style={{ fontSize: 13, color: selectedCategory === null ? '#ea580c' : '#64748b', marginTop: 2 }}>Todos</Text>
+                    </TouchableOpacity>
+                    {categories.map((cat) => (
+                      <TouchableOpacity
+                        key={cat.id}
+                        style={{ alignItems: 'center', marginHorizontal: 12 }}
+                        onPress={() => {
+                          setSelectedCategory(cat.name);
+                          loadHomes();
+                        }}
+                      >
+                        {/* Si tienes iconos, usa cat.icon aquí */}
+                        <Feather name={cat.icon || 'home'} size={24} color={selectedCategory === cat.name ? '#ea580c' : '#64748b'} />
+                        <Text style={{ fontSize: 13, color: selectedCategory === cat.name ? '#ea580c' : '#64748b', marginTop: 2 }}>{cat.name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.regionListContent}
