@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Text, Modal, TouchableOpacity, Image, ActivityIndicator, Platform } from 'react-native';
+import { View, StyleSheet, Text, Modal, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { supabase, getPublicImageUrl } from '../lib/supabase';
 import { Home } from '../types';
@@ -50,9 +50,9 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
           style={{ flex: 1 }}
           initialRegion={initialRegion}
           provider={PROVIDER_DEFAULT}
-          mapType={Platform.OS === 'android' ? 'none' : 'standard'}
+          mapType="none"
         >
-          {/* Carto tile CDN para evitar bloqueos 403 de tile.openstreetmap.org */}
+          {/* OpenStreetMap data via Carto CDN para evitar bloqueos 403 de tile.openstreetmap.org */}
           <UrlTile
             urlTemplate="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
             maximumZ={19}

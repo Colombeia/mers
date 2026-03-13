@@ -1,8 +1,8 @@
 {
-  "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "jsx": "react-native"
+    "jsx": "react-native",
+    "esModuleInterop": true
   },
   "include": [
     "screens/**/*",
@@ -18,5 +18,6 @@
     "web",
     "**/*.test.ts",
     "**/*.test.tsx"
-  ]
+  ],
+  "extends": "expo/tsconfig.base"
 }

@@ -9,3 +9,4 @@ export { default as AdminPagosScreen } from './AdminPagosScreen';
 export { default as AdminConfiguracionScreen } from './AdminConfiguracionScreen';
 export { default as AdminInformesScreen } from './AdminInformesScreen';
 export { default as AdminServiciosScreen } from './AdminServiciosScreen';
+export { default as AdminCategoriasScreen } from './AdminCategoriasScreen';

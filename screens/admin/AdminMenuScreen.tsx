@@ -95,6 +95,14 @@ const AdminMenuScreen = ({ navigation }: any) => {
       color: '#6366f1',
       screen: 'AdminConfiguracion',
     },
+    {
+      id: '9',
+      nombre: 'Categorías',
+      icono: 'grid',
+      descripcion: 'Gestión de categorías',
+      color: '#a21caf',
+      screen: 'AdminCategorias',
+    },
   ];
 
 

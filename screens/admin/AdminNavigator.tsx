@@ -72,6 +72,12 @@ export function AdminNavigator() {
         component={AdminServiciosScreen}
         options={{ title: 'Servicios y Banners' }}
       />
+
+      <Stack.Screen
+        name="AdminCategorias"
+        component={require('./AdminCategoriasScreen').default}
+        options={{ title: 'Categorías' }}
+      />
     </Stack.Navigator>
   );
 }
