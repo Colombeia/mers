@@ -1,111 +1,249 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ScrollView,
-  View,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  SafeAreaView,
+  ActivityIndicator,
   Alert,
   FlatList,
+  RefreshControl,
+  SafeAreaView,
+  StyleSheet,
+  Text,
   TextInput,
+  View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { AdminUser, fetchAdminUsers } from '../../lib/mobileApi';
+
+const normalizeRole = (role?: string) => String(role || '').trim().toUpperCase();
+
+const isHostRole = (role?: string) => normalizeRole(role) === 'HOST';
+
+const isAdminRole = (role?: string) => {
+  const normalizedRole = normalizeRole(role);
+  return normalizedRole === 'ADMIN' || normalizedRole === 'SUPERADMIN';
+};
+
+const getRoleColor = (role?: string) => {
+  const normalizedRole = normalizeRole(role);
+  if (normalizedRole === 'SUPERADMIN') return '#ef4444';
+  if (normalizedRole === 'ADMIN') return '#7c3aed';
+  if (normalizedRole === 'HOST') return '#10b981';
+  if (normalizedRole === 'BANER') return '#f59e0b';
+  return '#3b82f6';
+};
+
+const getRoleLabel = (role?: string) => {
+  const normalizedRole = normalizeRole(role);
+  if (normalizedRole === 'SUPERADMIN') return 'Super Admin';
+  if (normalizedRole === 'ADMIN') return 'Admin';
+  if (normalizedRole === 'HOST') return 'Host';
+  if (normalizedRole === 'BANER') return 'Baner';
+  return 'Guest';
+};
+
+const isVerifiedHost = (verificationStatus?: string | null) => {
+  const normalizedStatus = String(verificationStatus || '').trim().toUpperCase();
+  return ['VERIFIED', 'APPROVED', 'ACTIVE', 'COMPLETED'].includes(normalizedStatus);
+};
+
+const getVerificationColor = (verificationStatus?: string | null) =>
+  isVerifiedHost(verificationStatus) ? '#10b981' : '#f59e0b';
+
+const getVerificationLabel = (verificationStatus?: string | null) => {
+  if (isVerifiedHost(verificationStatus)) {
+    return 'Verificado';
+  }
+
+  const normalizedStatus = String(verificationStatus || '').trim();
+  if (!normalizedStatus) {
+    return 'Pendiente';
+  }
+
+  return normalizedStatus;
+};
+
+const getNombreCompleto = (usuario: AdminUser) =>
+  `${usuario.firstName || ''} ${usuario.lastName || ''}`.trim() || 'Sin nombre';
+
+const getAvatarLetter = (usuario: AdminUser) => {
+  const fullName = getNombreCompleto(usuario);
+  const source = fullName !== 'Sin nombre' ? fullName : usuario.email;
+  return source.charAt(0).toUpperCase() || 'U';
+};
 
 const AdminUsuariosScreen = () => {
   const [searchText, setSearchText] = useState('');
-  const [usuarios] = useState([
-    { id: '1', email: 'usuario1@email.com', nombre: 'Juan', rol: 'guest', estado: 'activo', fechaRegistro: '2024-01-15' },
-    { id: '2', email: 'usuario2@email.com', nombre: 'María', rol: 'host', estado: 'activo', fechaRegistro: '2024-01-20' },
-    { id: '3', email: 'usuario3@email.com', nombre: 'Carlos', rol: 'guest', estado: 'inactivo', fechaRegistro: '2024-02-01' },
-    { id: '4', email: 'usuario4@email.com', nombre: 'Ana', rol: 'host', estado: 'activo', fechaRegistro: '2024-02-10' },
-  ]);
+  const [usuarios, setUsuarios] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const filteredUsuarios = usuarios.filter(u =>
-    u.nombre.toLowerCase().includes(searchText.toLowerCase()) ||
-    u.email.toLowerCase().includes(searchText.toLowerCase())
-  );
+  const loadUsuarios = useCallback(async (isRefresh: boolean) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
 
-  const getRolColor = (rol: string) => {
-    return rol === 'host' ? '#10b981' : '#3b82f6';
-  };
+    try {
+      const users = await fetchAdminUsers();
+      setUsuarios(users);
+    } catch (error) {
+      Alert.alert(
+        'Error',
+        String((error as Error)?.message || 'No se pudieron cargar los usuarios.')
+      );
+    } finally {
+      if (isRefresh) {
+        setRefreshing(false);
+      } else {
+        setLoading(false);
+      }
+    }
+  }, []);
 
-  const getEstadoColor = (estado: string) => {
-    return estado === 'activo' ? '#10b981' : '#ef4444';
-  };
+  useEffect(() => {
+    loadUsuarios(false);
+  }, [loadUsuarios]);
 
-  const renderUsuario = ({ item }: any) => (
+  const filteredUsuarios = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    if (!query) return usuarios;
+
+    return usuarios.filter((usuario) => {
+      const nombre = getNombreCompleto(usuario).toLowerCase();
+      const email = usuario.email.toLowerCase();
+      return nombre.includes(query) || email.includes(query);
+    });
+  }, [searchText, usuarios]);
+
+  const stats = useMemo(() => {
+    const hosts = usuarios.filter((u) => isHostRole(u.role)).length;
+    const admins = usuarios.filter((u) => isAdminRole(u.role)).length;
+
+    return {
+      total: usuarios.length,
+      hosts,
+      admins,
+    };
+  }, [usuarios]);
+
+  const renderUsuario = ({ item }: { item: AdminUser }) => (
     <View style={styles.usuarioCard}>
       <View style={styles.usuarioInfo}>
         <View style={styles.usuarioAvatar}>
-          <Text style={styles.avatarText}>{item.nombre[0]}</Text>
+          <Text style={styles.avatarText}>{getAvatarLetter(item)}</Text>
         </View>
+
         <View style={styles.usuarioDetails}>
-          <Text style={styles.usuarioNombre}>{item.nombre}</Text>
-          <Text style={styles.usuarioEmail}>{item.email}</Text>
+          <Text style={styles.usuarioNombre}>{getNombreCompleto(item)}</Text>
+
+          <Text style={styles.usuarioEmail}>{item.email || 'Sin email'}</Text>
+
           <View style={styles.usuarioTags}>
-            <View style={[styles.tag, { backgroundColor: `${getRolColor(item.rol)}20` }]}>
-              <Text style={[styles.tagText, { color: getRolColor(item.rol) }]}>{item.rol}</Text>
+            <View style={[styles.tag, { backgroundColor: `${getRoleColor(item.role)}20` }]}>
+              <Text style={[styles.tagText, { color: getRoleColor(item.role) }]}>
+                {getRoleLabel(item.role)}
+              </Text>
             </View>
-            <View style={[styles.tag, { backgroundColor: `${getEstadoColor(item.estado)}20` }]}>
-              <Text style={[styles.tagText, { color: getEstadoColor(item.estado) }]}>{item.estado}</Text>
-            </View>
+
+            {isHostRole(item.role) ? (
+              <View
+                style={[
+                  styles.tag,
+                  { backgroundColor: `${getVerificationColor(item.verificationStatus)}20` },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tagText,
+                    { color: getVerificationColor(item.verificationStatus) },
+                  ]}
+                >
+                  {getVerificationLabel(item.verificationStatus)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.countersRow}>
+            <Text style={styles.counterChip}>Homes: {item._count?.Home ?? 0}</Text>
+            <Text style={styles.counterChip}>Favoritos: {item._count?.Favorite ?? 0}</Text>
+            <Text style={styles.counterChip}>Reservas: {item._count?.Reservation ?? 0}</Text>
           </View>
         </View>
       </View>
-      <TouchableOpacity style={styles.actionIcon}>
-        <Feather name="more-vertical" size={20} color="#cbd5e1" />
-      </TouchableOpacity>
     </View>
   );
+
+  const renderListHeader = () => (
+    <View>
+      <View style={styles.searchBox}>
+        <Feather name="search" size={18} color="#94a3b8" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Buscar por nombre o correo"
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholderTextColor="#cbd5e1"
+          autoCapitalize="none"
+        />
+      </View>
+
+      <View style={styles.stats}>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Total</Text>
+          <Text style={styles.statValue}>{stats.total}</Text>
+        </View>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Hosts</Text>
+          <Text style={styles.statValue}>{stats.hosts}</Text>
+        </View>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Admins</Text>
+          <Text style={styles.statValue}>{stats.admins}</Text>
+        </View>
+      </View>
+
+    </View>
+  );
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color="#3b82f6" />
+          <Text style={styles.loaderText}>Cargando usuarios...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Usuarios</Text>
-        <Text style={styles.subtitle}>Hola, Panel de Usuarios</Text>
+        <Text style={styles.subtitle}>Gestión de cuentas en tiempo real</Text>
       </View>
 
-      <View style={styles.content}>
-        <View style={styles.searchBox}>
-          <Feather name="search" size={18} color="#94a3b8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Buscar usuario..."
-            value={searchText}
-            onChangeText={setSearchText}
-            placeholderTextColor="#cbd5e1"
+      <FlatList
+        data={filteredUsuarios}
+        keyExtractor={(item) => item.id}
+        renderItem={renderUsuario}
+        ListHeaderComponent={renderListHeader}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadUsuarios(true)}
+            tintColor="#3b82f6"
           />
-        </View>
-
-        <View style={styles.stats}>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>Total</Text>
-            <Text style={styles.statValue}>{usuarios.length}</Text>
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Feather name="users" size={48} color="#cbd5e1" />
+            <Text style={styles.emptyText}>No se encontraron usuarios</Text>
           </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>Activos</Text>
-            <Text style={styles.statValue}>{usuarios.filter(u => u.estado === 'activo').length}</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>Hosts</Text>
-            <Text style={styles.statValue}>{usuarios.filter(u => u.rol === 'host').length}</Text>
-          </View>
-        </View>
-
-        <FlatList
-          data={filteredUsuarios}
-          renderItem={renderUsuario}
-          keyExtractor={item => item.id}
-          scrollEnabled={false}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Feather name="users" size={48} color="#cbd5e1" />
-              <Text style={styles.emptyText}>No se encontraron usuarios</Text>
-            </View>
-          }
-        />
-      </View>
+        }
+        contentContainerStyle={styles.listContent}
+      />
     </SafeAreaView>
   );
 };
@@ -114,6 +252,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
+  loaderText: {
+    fontSize: 14,
+    color: '#64748b',
   },
   header: {
     paddingHorizontal: 16,
@@ -132,10 +280,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#64748b',
   },
-  content: {
-    flex: 1,
+  listContent: {
     paddingHorizontal: 16,
     paddingVertical: 16,
+    paddingBottom: 30,
   },
   searchBox: {
     flexDirection: 'row',
@@ -181,7 +329,6 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
   usuarioInfo: {
     flex: 1,
@@ -229,8 +376,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
-  actionIcon: {
-    padding: 8,
+  countersRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  counterChip: {
+    fontSize: 11,
+    color: '#334155',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   emptyState: {
     alignItems: 'center',

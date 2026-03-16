@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Image,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -143,7 +144,7 @@ const AdminMenuScreen = ({ navigation }: any) => {
           />
         </View>
         <Text style={styles.title}>Panel Administrativo</Text>
-        <Text style={styles.subtitle}>Hola, Panel Administrativo</Text>
+        <Text style={styles.subtitle}>Hola, Super Admin</Text>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -167,7 +168,7 @@ const AdminMenuScreen = ({ navigation }: any) => {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Menú Principal</Text>
+          <Text style={styles.sectionTitle}>Menú principal</Text>
           {menuItems.map((item) => (
             <MenuItem key={item.id} item={item} />
           ))}

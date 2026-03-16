@@ -30,9 +30,13 @@ export interface AdminUser {
   email: string;
   nombre: string;
   apellido: string;
-  estado: 'activo' | 'inactivo';
-  rol: 'host' | 'guest' | 'admin';
+  estado: 'activo' | 'inactivo' | 'suspendido' | 'pendiente';
+  rol: 'host' | 'guest' | 'admin' | 'superadmin' | 'baner';
   fechaRegistro: string;
+  verificado?: boolean;
+  totalPropiedades?: number;
+  totalReservas?: number;
+  totalBanners?: number;
 }
 
 export interface AdminPropiedad {

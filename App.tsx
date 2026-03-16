@@ -22,6 +22,8 @@ import RegisterScreen from "./screens/RegisterScreen";
 import GuestDashboardScreen from "./screens/GuestDashboardScreen";
 import HostDashboardScreen from "./screens/HostDashboardScreen";
 import AdminNavigator from "./screens/admin/AdminNavigator";
+import AdminUsuariosScreen from "./screens/admin/AdminUsuariosScreen";
+import AdminPropiedadesScreen from "./screens/admin/AdminPropiedadesScreen";
 import BanerDashboardScreen from "./screens/BanerDashboardScreen";
 
 // Shared Screens
@@ -180,6 +182,14 @@ function GuestTabs() {
             <Feather name="home" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate("Inicio", {
+              screen: "Home",
+              params: { resetHomeToken: Date.now() },
+            });
+          },
+        })}
       />
       <Tab.Screen
         name="Buscar"
@@ -246,6 +256,11 @@ function HostTabs() {
             <Feather name="home" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate("Inicio", { resetHomeToken: Date.now() });
+          },
+        })}
       />
       <Tab.Screen
         name="Dashboard"
@@ -292,7 +307,7 @@ function HostTabs() {
 }
 
 // Navegación para Administradores (ADMIN, BANER, SUPERADMIN)
-function AdminTabs() {
+function AdminTabs({ role }: { role: UserRole }) {
   return (
     <Tab.Navigator
       screenOptions={{
@@ -314,17 +329,21 @@ function AdminTabs() {
         }}
       />
       <Tab.Screen
-        name="Usuarios"
-        component={BanerDashboardScreen}
+        name={role === UserRole.BANER ? "Banners" : "Usuarios"}
+        component={role === UserRole.BANER ? BanerDashboardScreen : AdminUsuariosScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
-            <Feather name="users" size={size} color={color} />
+            <Feather
+              name={role === UserRole.BANER ? "image" : "users"}
+              size={size}
+              color={color}
+            />
           ),
         }}
       />
       <Tab.Screen
         name="Propiedades"
-        component={HomeScreen}
+        component={role === UserRole.BANER ? HomeScreen : AdminPropiedadesScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
             <Feather name="grid" size={size} color={color} />
@@ -463,7 +482,7 @@ export default function App() {
       case UserRole.ADMIN:
       case UserRole.BANER:
       case UserRole.SUPERADMIN:
-        return <AdminTabs />;
+        return <AdminTabs role={userRole} />;
       default:
         return <GuestTabs />;
     }

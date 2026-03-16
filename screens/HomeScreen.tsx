@@ -12,16 +12,17 @@ import {
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
-import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
+import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { BannerCarousel } from '../components/BannerCarousel';
+import OsmLeafletMap, { OsmLeafletMarker } from '../components/OsmLeafletMap';
 import { useBanners } from '../lib/hooks/useBanners';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home, PublishStatus, User } from '../types';
 
 interface HomeScreenProps {
   navigation?: any;
+  route?: any;
 }
 
 interface PropertyCategory {
@@ -94,13 +95,60 @@ const REGION_CODE_TO_SECTION: Record<string, RegionSectionKey> = REGION_SECTIONS
 );
 
 const normalizeCountryCode = (value?: string | null) =>
-  String(value ?? '').trim().toUpperCase();
+  String(value ?? '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
 
 const DEFAULT_VENEZUELA_REGION: SearchModalRegion = {
   latitude: 8.2,
   longitude: -66.6,
   latitudeDelta: 8,
   longitudeDelta: 8,
+};
+
+const CATEGORY_ICON_ALIASES: Record<string, string> = {
+  home: 'home',
+  apartment: 'apartment',
+  bed: 'bed',
+  cabin: 'cabin',
+  glamping: 'camping',
+  'country-house': 'home-work',
+  countryhouse: 'home-work',
+  'full-house': 'house',
+  fullhouse: 'house',
+  'tiny-house': 'cottage',
+  tinyhouse: 'cottage',
+  beach: 'beach-access',
+  luxury: 'auto-awesome',
+  view: 'visibility',
+  star: 'star',
+};
+
+const MATERIAL_ICON_GLYPH_MAP =
+  ((MaterialIcons as unknown as { glyphMap?: Record<string, number> }).glyphMap as
+    | Record<string, number>
+    | undefined) || {};
+
+const normalizeCategoryIconKey = (value?: string | null) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '-');
+
+const resolveCategoryIconName = (value?: string | null) => {
+  const normalizedKey = normalizeCategoryIconKey(value);
+  if (!normalizedKey) return 'category';
+
+  const alias = CATEGORY_ICON_ALIASES[normalizedKey] || normalizedKey;
+  if (Object.prototype.hasOwnProperty.call(MATERIAL_ICON_GLYPH_MAP, alias)) {
+    return alias;
+  }
+
+  return 'category';
 };
 
 const toCoordinateNumber = (value: unknown): number | null => {
@@ -183,6 +231,12 @@ const calculateNights = (startDate: Date | null, endDate: Date | null) => {
   return Math.round((end - start) / (1000 * 60 * 60 * 24));
 };
 
+const deltaToZoom = (delta: number) => {
+  const safeDelta = Math.max(delta, 0.0001);
+  const estimated = Math.round(Math.log2(360 / safeDelta));
+  return Math.min(18, Math.max(4, estimated));
+};
+
 const STATE_METADATA: Record<
   string,
   { label: string; latitude: number; longitude: number }
@@ -213,14 +267,46 @@ const STATE_METADATA: Record<
   ZU: { label: 'Zulia', latitude: 10.6317, longitude: -71.6406 },
 };
 
+const STATE_LABEL_TO_CODE = Object.entries(STATE_METADATA).reduce(
+  (acc, [code, meta]) => {
+    acc[normalizeCountryCode(meta.label)] = code;
+    return acc;
+  },
+  {} as Record<string, string>
+);
 
-const getStateLabel = (value?: string | null) => {
-  const code = normalizeCountryCode(value);
-  if (!code) return '';
-  return STATE_METADATA[code]?.label || code;
+const STATE_ALIASES: Record<string, string> = {
+  'DISTRITO CAPITAL': 'CC',
 };
 
-export default function HomeScreen({ navigation }: HomeScreenProps) {
+const toStateKey = (value?: string | null) => {
+  const token = normalizeCountryCode(value);
+  if (!token) return '';
+
+  if (STATE_METADATA[token]) return token;
+  if (STATE_ALIASES[token]) return STATE_ALIASES[token];
+  if (STATE_LABEL_TO_CODE[token]) return STATE_LABEL_TO_CODE[token];
+
+  return token;
+};
+
+const toTitleCase = (value: string) =>
+  value
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+
+
+const getStateLabel = (value?: string | null) => {
+  const key = toStateKey(value);
+  if (!key) return '';
+
+  return STATE_METADATA[key]?.label || toTitleCase(key.replace(/[_-]+/g, ' '));
+};
+
+export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [categories, setCategories] = useState<PropertyCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [homes, setHomes] = useState<Home[]>([]);
@@ -253,8 +339,9 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     null
   );
   const [isLocatingUser, setIsLocatingUser] = useState(false);
-  const [searchMapRegion, setSearchMapRegion] =
-    useState<SearchModalRegion>(DEFAULT_VENEZUELA_REGION);
+  const [selectedMapPreviewHomeId, setSelectedMapPreviewHomeId] = useState<string | null>(null);
+
+  const resetHomeToken = route?.params?.resetHomeToken;
 
   const { banners: medio1Banners } = useBanners(MEDIO1_TYPES);
   const { banners: medio2Banners } = useBanners(MEDIO2_TYPES);
@@ -348,9 +435,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
         .eq('addedDescription', true)
         .order('createdAt', { ascending: false });
 
-      if (category === 'Sin categoría') {
-        query = query.is('categoryName', null);
-      } else if (category) {
+      if (category) {
         query = query.eq('categoryName', category);
       }
 
@@ -375,7 +460,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     try {
       const { data, error } = await supabase
         .from('property_types')
-        .select('id, name')
+        .select('id, name, icon')
         .order('name', { ascending: true });
 
       if (error) {
@@ -391,8 +476,38 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     }
   };
 
-  const canOpenDetail =
-    navigation?.getState?.()?.routeNames?.includes('HomeDetail') || false;
+  const resetHomeToMain = () => {
+    setSearchModalVisible(false);
+    setSearchStep(1);
+    setSelectedMapPreviewHomeId(null);
+
+    setSelectedCategory(null);
+
+    setSelectedStateFilter(null);
+    setNearMeEnabled(false);
+    setSelectedStartDate(null);
+    setSelectedEndDate(null);
+    setSelectedGuestsCount(1);
+    setSelectedRoomsCount(1);
+    setSelectedBathroomsCount(1);
+
+    setDraftStateFilter(null);
+    setDraftNearMeEnabled(false);
+    setDraftStartDate(null);
+    setDraftEndDate(null);
+    setDraftGuestsCount(1);
+    setDraftRoomsCount(1);
+    setDraftBathroomsCount(1);
+
+    setUserLocation(null);
+  };
+
+  useEffect(() => {
+    if (!resetHomeToken) return;
+    resetHomeToMain();
+  }, [resetHomeToken]);
+
+  const canOpenDetail = true;
 
   const displayName = useMemo(() => {
     const firstName = currentUser?.firstName?.trim();
@@ -423,8 +538,8 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     const groupedByState = new Map<string, number>();
 
     homes.forEach((home) => {
-      const code = normalizeCountryCode(home.country);
-      if (!code || !STATE_METADATA[code]) return;
+      const code = toStateKey(home.country);
+      if (!code) return;
 
       groupedByState.set(code, (groupedByState.get(code) || 0) + 1);
     });
@@ -454,7 +569,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
 
     if (selectedStateFilter) {
       result = result.filter(
-        (home) => normalizeCountryCode(home.country) === selectedStateFilter
+        (home) => toStateKey(home.country) === selectedStateFilter
       );
     }
 
@@ -512,7 +627,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
           return { home, latitude, longitude };
         }
 
-        const stateCode = normalizeCountryCode(home.country);
+        const stateCode = toStateKey(home.country);
         const stateCoordinates = STATE_METADATA[stateCode];
         if (!stateCoordinates) return null;
 
@@ -528,6 +643,27 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
         (pin): pin is { home: Home; latitude: number; longitude: number } => pin !== null
       );
   }, [filteredHomes]);
+
+  const selectedMapPreviewHome = useMemo(() => {
+    if (!selectedMapPreviewHomeId) return null;
+
+    return (
+      filteredHomesForMap.find((item) => item.home.id === selectedMapPreviewHomeId)?.home ||
+      null
+    );
+  }, [filteredHomesForMap, selectedMapPreviewHomeId]);
+
+  useEffect(() => {
+    if (!selectedMapPreviewHomeId) return;
+
+    const existsInMap = filteredHomesForMap.some(
+      (item) => item.home.id === selectedMapPreviewHomeId
+    );
+
+    if (!existsInMap) {
+      setSelectedMapPreviewHomeId(null);
+    }
+  }, [filteredHomesForMap, selectedMapPreviewHomeId]);
 
   const searchResultsMapRegion = useMemo<SearchModalRegion>(() => {
     if (nearMeEnabled && userLocation) {
@@ -574,15 +710,20 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     };
   }, [filteredHomesForMap, nearMeEnabled, selectedStateFilter, userLocation]);
 
-  const mapHomesForSearchModal = useMemo(() => {
-    if (!draftStateFilter || draftNearMeEnabled) {
-      return homesWithCoordinates;
-    }
+  const searchResultsMapMarkers = useMemo<OsmLeafletMarker[]>(() => {
+    return filteredHomesForMap.map(({ home, latitude, longitude }) => ({
+      id: home.id,
+      latitude,
+      longitude,
+      label: `$${Math.round(Number(home.price || 0))}`,
+      variant: 'chip',
+    }));
+  }, [filteredHomesForMap]);
 
-    return homesWithCoordinates.filter(
-      ({ home }) => normalizeCountryCode(home.country) === draftStateFilter
-    );
-  }, [draftNearMeEnabled, draftStateFilter, homesWithCoordinates]);
+  const searchResultsMapZoom = useMemo(
+    () => deltaToZoom(searchResultsMapRegion.latitudeDelta),
+    [searchResultsMapRegion.latitudeDelta]
+  );
 
   const searchTriggerLabel = useMemo(() => {
     if (nearMeEnabled) {
@@ -661,48 +802,6 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     setDraftEndDate(selected);
   };
 
-  useEffect(() => {
-    if (!searchModalVisible) return;
-
-    if (draftNearMeEnabled && userLocation) {
-      setSearchMapRegion({
-        latitude: userLocation.latitude,
-        longitude: userLocation.longitude,
-        latitudeDelta: 0.7,
-        longitudeDelta: 0.7,
-      });
-      return;
-    }
-
-    if (draftStateFilter && STATE_METADATA[draftStateFilter]) {
-      setSearchMapRegion({
-        latitude: STATE_METADATA[draftStateFilter].latitude,
-        longitude: STATE_METADATA[draftStateFilter].longitude,
-        latitudeDelta: 1.3,
-        longitudeDelta: 1.3,
-      });
-      return;
-    }
-
-    if (mapHomesForSearchModal.length > 0) {
-      setSearchMapRegion({
-        latitude: mapHomesForSearchModal[0].latitude,
-        longitude: mapHomesForSearchModal[0].longitude,
-        latitudeDelta: 2.2,
-        longitudeDelta: 2.2,
-      });
-      return;
-    }
-
-    setSearchMapRegion(DEFAULT_VENEZUELA_REGION);
-  }, [
-    draftNearMeEnabled,
-    draftStateFilter,
-    mapHomesForSearchModal,
-    searchModalVisible,
-    userLocation,
-  ]);
-
   const homesByRegion = useMemo(() => {
     const byRegion: Record<RegionSectionKey, Home[]> = {
       centro: [],
@@ -712,7 +811,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     const otherHomes: Home[] = [];
 
     homes.forEach((home) => {
-      const code = normalizeCountryCode(home.country);
+      const code = toStateKey(home.country);
       const regionKey = REGION_CODE_TO_SECTION[code];
 
       if (regionKey) {
@@ -739,8 +838,36 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   };
 
   const handleOpenHome = (homeId: string) => {
-    if (!canOpenDetail) return;
-    navigation.navigate('HomeDetail', { homeId });
+    const params = { homeId };
+
+    if (navigateToRoute('HomeDetail', params)) {
+      return;
+    }
+
+    if (navigateToNestedRoute('Propiedades', 'HomeDetail', params)) {
+      return;
+    }
+
+    if (navigateToNestedRoute('Buscar', 'HomeDetail', params)) {
+      return;
+    }
+
+    if (navigateToNestedRoute('Favoritos', 'HomeDetail', params)) {
+      return;
+    }
+
+    Alert.alert(
+      'No se pudo abrir la propiedad',
+      'No encontramos una ruta de detalle disponible en esta sección.'
+    );
+  };
+
+  const handleSearchMapMarkerPress = (homeId: string) => {
+    setSelectedMapPreviewHomeId(homeId);
+  };
+
+  const handleSearchMapPress = () => {
+    setSelectedMapPreviewHomeId(null);
   };
 
   const normalizeExternalUrl = (rawUrl: string): string | null => {
@@ -774,13 +901,36 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     }
   };
 
-  const navigateToRoute = (routeName: string) => {
+  const navigateToRoute = (routeName: string, params?: Record<string, unknown>) => {
     let currentNavigation = navigation;
 
     while (currentNavigation) {
       const routeNames = currentNavigation.getState?.()?.routeNames ?? [];
       if (routeNames.includes(routeName)) {
-        currentNavigation.navigate(routeName);
+        currentNavigation.navigate(routeName, params);
+        return true;
+      }
+
+      currentNavigation = currentNavigation.getParent?.();
+    }
+
+    return false;
+  };
+
+  const navigateToNestedRoute = (
+    parentRouteName: string,
+    nestedRouteName: string,
+    params?: Record<string, unknown>
+  ) => {
+    let currentNavigation = navigation;
+
+    while (currentNavigation) {
+      const routeNames = currentNavigation.getState?.()?.routeNames ?? [];
+      if (routeNames.includes(parentRouteName)) {
+        currentNavigation.navigate(parentRouteName, {
+          screen: nestedRouteName,
+          params,
+        });
         return true;
       }
 
@@ -829,6 +979,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
   };
 
   const clearSearchFilters = () => {
+    setSelectedMapPreviewHomeId(null);
     setSelectedStateFilter(null);
     setNearMeEnabled(false);
     setSelectedStartDate(null);
@@ -927,6 +1078,7 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
     setSelectedGuestsCount(draftGuestsCount);
     setSelectedRoomsCount(draftRoomsCount);
     setSelectedBathroomsCount(draftBathroomsCount);
+    setSelectedMapPreviewHomeId(null);
 
     setSearchStep(1);
     setSearchModalVisible(false);
@@ -1199,27 +1351,9 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.categoryChip}
-              onPress={() => setSelectedCategory('Sin categoría')}
-            >
-              <Feather
-                name="slash"
-                size={22}
-                color={selectedCategory === 'Sin categoría' ? '#ea580c' : '#64748b'}
-              />
-              <Text
-                style={[
-                  styles.categoryChipLabel,
-                  selectedCategory === 'Sin categoría' && styles.categoryChipLabelActive,
-                ]}
-              >
-                Sin categoría
-              </Text>
-            </TouchableOpacity>
-
             {categories.map((cat) => {
               const isSelected = selectedCategory === cat.name;
+              const iconName = resolveCategoryIconName(cat.icon);
 
               return (
                 <TouchableOpacity
@@ -1227,7 +1361,11 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
                   style={styles.categoryChip}
                   onPress={() => setSelectedCategory(cat.name)}
                 >
-                  <Feather name="home" size={22} color={isSelected ? '#ea580c' : '#64748b'} />
+                  <MaterialIcons
+                    name={iconName as any}
+                    size={22}
+                    color={isSelected ? '#ea580c' : '#64748b'}
+                  />
                   <Text
                     style={[
                       styles.categoryChipLabel,
@@ -1265,33 +1403,57 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
             ) : (
               <>
                 <View style={styles.searchResultsMapContainer}>
-                  <MapView
+                  <OsmLeafletMap
                     style={styles.searchResultsMap}
-                    provider={PROVIDER_DEFAULT}
-                    mapType="none"
-                    region={searchResultsMapRegion}
-                  >
-                    <UrlTile
-                      urlTemplate="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
-                      maximumZ={19}
-                      flipY={false}
-                    />
+                    center={{
+                      latitude: searchResultsMapRegion.latitude,
+                      longitude: searchResultsMapRegion.longitude,
+                    }}
+                    zoom={searchResultsMapZoom}
+                    markers={searchResultsMapMarkers}
+                    onMarkerPress={handleSearchMapMarkerPress}
+                    onMapPress={handleSearchMapPress}
+                  />
 
-                    {filteredHomesForMap.map(({ home, latitude, longitude }) => (
-                      <Marker
-                        key={`search-pin-${home.id}`}
-                        coordinate={{ latitude, longitude }}
-                        tracksViewChanges={false}
-                        onPress={() => handleOpenHome(home.id)}
-                      >
-                        <View style={styles.searchResultsMarkerBubble}>
-                          <Text style={styles.searchResultsMarkerText}>
-                            ${Math.round(Number(home.price || 0))}
-                          </Text>
+                  {selectedMapPreviewHome ? (
+                    <TouchableOpacity
+                      style={styles.searchResultsPreviewCard}
+                      activeOpacity={0.92}
+                      onPress={() => handleOpenHome(selectedMapPreviewHome.id)}
+                    >
+                      {getPublicImageUrl(selectedMapPreviewHome.photo) ? (
+                        <Image
+                          source={{ uri: getPublicImageUrl(selectedMapPreviewHome.photo) || undefined }}
+                          style={styles.searchResultsPreviewImage}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.searchResultsPreviewImage,
+                            styles.searchResultsPreviewImagePlaceholder,
+                          ]}
+                        >
+                          <Feather name="home" size={18} color="#94a3b8" />
                         </View>
-                      </Marker>
-                    ))}
-                  </MapView>
+                      )}
+
+                      <View style={styles.searchResultsPreviewBody}>
+                        <Text style={styles.searchResultsPreviewTitle} numberOfLines={1}>
+                          {selectedMapPreviewHome.title || 'Sin titulo'}
+                        </Text>
+                        <Text style={styles.searchResultsPreviewLocation} numberOfLines={1}>
+                          {getStateLabel(selectedMapPreviewHome.country) || 'Sin estado'}
+                          {selectedMapPreviewHome.municipality
+                            ? `, ${selectedMapPreviewHome.municipality}`
+                            : ''}
+                        </Text>
+                        <Text style={styles.searchResultsPreviewPrice}>
+                          ${Math.round(Number(selectedMapPreviewHome.price || 0))} / noche
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
 
                 {filteredHomes.map((home) => renderHomeCard(home, 'vertical'))}
@@ -1430,38 +1592,9 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
                   )}
                 </ScrollView>
 
-                <View style={styles.searchModalMapContainer}>
-                  <MapView
-                    style={styles.searchModalMap}
-                    provider={PROVIDER_DEFAULT}
-                    mapType="none"
-                    region={searchMapRegion}
-                  >
-                    <UrlTile
-                      urlTemplate="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
-                      maximumZ={19}
-                      flipY={false}
-                    />
-
-                    {mapHomesForSearchModal.map(({ home, latitude, longitude }) => (
-                      <Marker
-                        key={home.id}
-                        coordinate={{ latitude, longitude }}
-                        tracksViewChanges={false}
-                      >
-                        <View style={styles.searchModalMapMarker}>
-                          <Text style={styles.searchModalMapMarkerText}>Z</Text>
-                        </View>
-                      </Marker>
-                    ))}
-
-                    {draftNearMeEnabled && userLocation ? (
-                      <Marker coordinate={userLocation} tracksViewChanges={false}>
-                        <View style={styles.searchModalCurrentPositionMarker} />
-                      </Marker>
-                    ) : null}
-                  </MapView>
-                </View>
+                <Text style={styles.searchModalHintText}>
+                  El mapa con pines se mostrara en los resultados al finalizar la busqueda.
+                </Text>
 
                 <View style={styles.searchModalFooterRight}>
                   <TouchableOpacity
@@ -1983,6 +2116,12 @@ const styles = StyleSheet.create({
     color: '#c2410c',
     fontWeight: '700',
   },
+  searchModalHintText: {
+    marginTop: 8,
+    marginBottom: 4,
+    fontSize: 13,
+    color: '#64748b',
+  },
   searchModalMapContainer: {
     borderWidth: 1,
     borderColor: '#d7dee8',
@@ -2296,6 +2435,54 @@ const styles = StyleSheet.create({
   searchResultsMap: {
     width: '100%',
     height: '100%',
+  },
+  searchResultsPreviewCard: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    backgroundColor: '#ffffff',
+    padding: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  searchResultsPreviewImage: {
+    width: 78,
+    height: 62,
+    borderRadius: 10,
+    backgroundColor: '#e2e8f0',
+  },
+  searchResultsPreviewImagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchResultsPreviewBody: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  searchResultsPreviewTitle: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  searchResultsPreviewLocation: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  searchResultsPreviewPrice: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 6,
   },
   searchResultsMarkerBubble: {
     minWidth: 54,

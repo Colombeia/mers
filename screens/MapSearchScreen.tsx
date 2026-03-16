@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Text, Modal, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Text, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { supabase, getPublicImageUrl } from '../lib/supabase';
 import { Home } from '../types';
+
+const OSM_TILE_URL = 'https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png';
 
 type MapSearchScreenProps = {
   navigation: any;
@@ -12,6 +14,32 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedHome, setSelectedHome] = useState<Home | null>(null);
+
+  const handleMapPress = (event: any) => {
+    if (event?.nativeEvent?.action === 'marker-press') {
+      return;
+    }
+
+    setSelectedHome(null);
+  };
+
+  const handleMarkerPress = (home: Home, event: any) => {
+    event?.stopPropagation?.();
+
+    setSelectedHome((current) => {
+      if (current?.id === home.id) {
+        return null;
+      }
+
+      return home;
+    });
+  };
+
+  const handleOpenSelectedDetail = () => {
+    if (!selectedHome) return;
+
+    navigation.navigate('HomeDetail', { homeId: selectedHome.id });
+  };
 
   useEffect(() => {
     const fetchHomes = async () => {
@@ -51,10 +79,11 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
           initialRegion={initialRegion}
           provider={PROVIDER_DEFAULT}
           mapType="none"
+          onPress={handleMapPress}
         >
-          {/* OpenStreetMap data via Carto CDN para evitar bloqueos 403 de tile.openstreetmap.org */}
+          {/* OpenStreetMap estándar */}
           <UrlTile
-            urlTemplate="https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"
+            urlTemplate={OSM_TILE_URL}
             maximumZ={19}
             flipY={false}
           />
@@ -64,7 +93,7 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
               <Marker
                 key={home.id}
                 coordinate={{ latitude: home.lat!, longitude: home.lng! }}
-                onPress={() => setSelectedHome(home)}
+                onPress={(event) => handleMarkerPress(home, event)}
                 tracksViewChanges={false}
               >
                 <View style={styles.customMarker}>
@@ -75,97 +104,126 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
         </MapView>
       )}
 
-      {/* Popup de detalles */}
-      <Modal
-        visible={!!selectedHome}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSelectedHome(null)}
-      >
-        <View style={styles.popupOverlay}>
-          <View style={styles.popupCard}>
-            <TouchableOpacity style={styles.closeBtn} onPress={() => setSelectedHome(null)}>
-              <Text style={{ fontSize: 18 }}>×</Text>
-            </TouchableOpacity>
-            {selectedHome && (
-              <>
-                <Image source={{ uri: getPublicImageUrl(selectedHome.photo) || undefined }} style={styles.popupImage} />
-                <Text style={styles.popupTitle}>{selectedHome.title}</Text>
-                {/* Si rating existe, mostrarlo dentro de <Text> */}
-                {selectedHome.rating && (
-                  <Text style={styles.popupRating}>★ {selectedHome.rating}</Text>
-                )}
-                <Text style={styles.popupDesc}>{selectedHome.description}</Text>
-                <TouchableOpacity style={styles.detailsBtn} onPress={() => navigation.navigate('HomeDetail', { id: selectedHome.id })}>
-                  <Text style={styles.detailsBtnText}>Ver Detalles</Text>
-                </TouchableOpacity>
-              </>
+      {selectedHome ? (
+        <View pointerEvents="box-none" style={styles.previewOverlay}>
+          <TouchableOpacity
+            style={styles.previewCard}
+            activeOpacity={0.92}
+            onPress={handleOpenSelectedDetail}
+          >
+            {getPublicImageUrl(selectedHome.photo) ? (
+              <Image
+                source={{ uri: getPublicImageUrl(selectedHome.photo) || undefined }}
+                style={styles.previewImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.previewImage, styles.previewImagePlaceholder]}>
+                <Text style={styles.previewImagePlaceholderText}>Sin imagen</Text>
+              </View>
             )}
-          </View>
+
+            <View style={styles.previewBody}>
+              <Text style={styles.previewTitle} numberOfLines={1}>
+                {selectedHome.title || 'Sin titulo'}
+              </Text>
+              {selectedHome.rating ? (
+                <Text style={styles.previewRating}>★ {selectedHome.rating}</Text>
+              ) : null}
+              <Text style={styles.previewDescription} numberOfLines={2}>
+                {selectedHome.description || 'Sin descripcion'}
+              </Text>
+              <View style={styles.previewFooter}>
+                <Text style={styles.previewPrice}>${Math.round(Number(selectedHome.price || 0))} / noche</Text>
+                <View style={styles.previewDetailBadge}>
+                  <Text style={styles.previewDetailBadgeText}>Ver detalles</Text>
+                </View>
+              </View>
+            </View>
+          </TouchableOpacity>
         </View>
-      </Modal>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  popupOverlay: {
-    flex: 1,
+  previewOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+  },
+  previewCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  previewImage: {
+    width: 92,
+    height: 72,
+    borderRadius: 10,
+    backgroundColor: '#e2e8f0',
+  },
+  previewImagePlaceholder: {
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.2)',
   },
-  popupCard: {
-    width: 320,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
+  previewImagePlaceholderText: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  previewBody: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  previewTitle: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  previewRating: {
+    fontSize: 12,
+    color: '#ea580c',
+    marginTop: 2,
+  },
+  previewDescription: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 3,
+  },
+  previewFooter: {
+    marginTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  closeBtn: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    zIndex: 2,
+  previewPrice: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '700',
   },
-  popupImage: {
-    width: 280,
-    height: 120,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  popupTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 4,
-    color: '#222',
-  },
-  popupRating: {
-    fontSize: 16,
-    color: '#ea580c',
-    marginBottom: 4,
-  },
-  popupDesc: {
-    fontSize: 14,
-    color: '#555',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  detailsBtn: {
+  previewDetailBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
     backgroundColor: '#ea580c',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
-    marginTop: 8,
   },
-  detailsBtnText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
+  previewDetailBadgeText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
   },
   customMarker: {
     backgroundColor: '#ea580c',

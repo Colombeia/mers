@@ -1,128 +1,260 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ScrollView,
-  View,
+  ActivityIndicator,
+  FlatList,
+  Image,
+  RefreshControl,
+  SafeAreaView,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  SafeAreaView,
-  FlatList,
   TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { getPublicImageUrl, supabase } from '../../lib/supabase';
+import { Home, PublishStatus } from '../../types';
+
+type AdminPropertyStatus = 'aprobada' | 'pendiente' | 'rechazada' | 'borrador';
+
+const getEstado = (publishStatus?: PublishStatus | null): AdminPropertyStatus => {
+  if (publishStatus === PublishStatus.APPROVED) return 'aprobada';
+  if (publishStatus === PublishStatus.PENDING_APPROVAL) return 'pendiente';
+  if (publishStatus === PublishStatus.REJECTED) return 'rechazada';
+  return 'borrador';
+};
+
+const getEstadoColor = (estado: AdminPropertyStatus) => {
+  if (estado === 'aprobada') return '#10b981';
+  if (estado === 'pendiente') return '#f59e0b';
+  if (estado === 'rechazada') return '#ef4444';
+  return '#64748b';
+};
+
+const getEstadoLabel = (estado: AdminPropertyStatus) => {
+  if (estado === 'aprobada') return 'Aprobada';
+  if (estado === 'pendiente') return 'Pendiente';
+  if (estado === 'rechazada') return 'Rechazada';
+  return 'Borrador';
+};
+
+const getUbicacion = (propiedad: Home) => {
+  const location = [propiedad.municipality, propiedad.country].filter(Boolean).join(', ');
+  if (location) return location;
+  if (propiedad.exactAddress) return propiedad.exactAddress;
+  return 'Sin ubicación';
+};
+
+const getPrecio = (price?: number | null) => `$${Math.round(Number(price || 0))}/noche`;
 
 const AdminPropiedadesScreen = () => {
   const [searchText, setSearchText] = useState('');
-  const [propiedades, setPropiedades] = useState([]);
+  const [propiedades, setPropiedades] = useState<Home[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    async function fetchPropiedades() {
+  const loadPropiedades = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    setErrorMessage(null);
+
+    try {
       const { data, error } = await supabase
-        .from('properties')
-        .select('*');
+        .from('Home')
+        .select('*')
+        .order('createdAt', { ascending: false });
+
       if (error) {
-        console.error('Error cargando propiedades:', error);
-        setPropiedades([]);
+        throw error;
+      }
+
+      setPropiedades((data || []) as Home[]);
+    } catch (error) {
+      setErrorMessage('No se pudieron cargar las propiedades del panel admin.');
+      console.error('Error cargando propiedades admin:', error);
+    } finally {
+      if (isRefresh) {
+        setRefreshing(false);
       } else {
-        setPropiedades(data || []);
+        setLoading(false);
       }
     }
-    fetchPropiedades();
   }, []);
 
-  const filteredPropiedades = propiedades.filter(p =>
-    (p.title?.toLowerCase().includes(searchText.toLowerCase()) ||
-    p.address?.toLowerCase().includes(searchText.toLowerCase()))
-  );
+  useEffect(() => {
+    loadPropiedades();
+  }, [loadPropiedades]);
 
-  const getEstadoColor = (estado: string) => {
-    switch (estado) {
-      case 'aprobada':
-        return '#10b981';
-      case 'pendiente':
-        return '#f59e0b';
-      case 'rechazada':
-        return '#ef4444';
-      default:
-        return '#94a3b8';
-    }
-  };
+  const filteredPropiedades = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    if (!query) return propiedades;
 
-  const renderPropiedad = ({ item }: any) => (
-    <View style={styles.propiedadCard}>
-      <View style={[styles.propiedadImage, { backgroundColor: '#e2e8f0' }]}> 
-        <Feather name="image" size={32} color="#cbd5e1" />
-      </View>
-      <View style={styles.propiedadInfo}>
-        <Text style={styles.propiedadTitulo}>{item.title || 'Sin título'}</Text>
-        <View style={styles.propiedadDetails}>
-          <Feather name="map-pin" size={14} color="#64748b" />
-          <Text style={styles.propiedadUbicacion}>{item.address || 'Sin dirección'}</Text>
-        </View>
-        <Text style={styles.propiedadPrecio}>${item.price || 0}/noche</Text>
-        <Text style={{ fontSize: 13, color: '#64748b', marginBottom: 4 }}>
-          Categoría: {item.categoryName || 'Sin categoría'}
-        </Text>
-        <View style={styles.propiedadFooter}>
-          <Text style={styles.propiedadAnfitrion}>Por: {item.userId || 'Sin anfitrión'}</Text>
-          <View style={[styles.estadoTag, { backgroundColor: `${getEstadoColor(item.estado || '')}20` }]}> 
-            <Text style={[styles.estadoText, { color: getEstadoColor(item.estado || '') }]}>{item.estado || 'Sin estado'}</Text>
+    return propiedades.filter((p) => {
+      const haystack = [
+        p.title,
+        p.exactAddress,
+        p.municipality,
+        p.country,
+        p.categoryName,
+        p.userId,
+      ]
+        .map((value) => String(value || '').toLowerCase())
+        .join(' ');
+
+      return haystack.includes(query);
+    });
+  }, [propiedades, searchText]);
+
+  const stats = useMemo(() => {
+    return {
+      total: propiedades.length,
+      aprobadas: propiedades.filter((p) => getEstado(p.publishStatus) === 'aprobada').length,
+      pendientes: propiedades.filter((p) => getEstado(p.publishStatus) === 'pendiente').length,
+      rechazadas: propiedades.filter((p) => getEstado(p.publishStatus) === 'rechazada').length,
+    };
+  }, [propiedades]);
+
+  const renderPropiedad = ({ item }: { item: Home }) => {
+    const estado = getEstado(item.publishStatus);
+    const estadoColor = getEstadoColor(estado);
+    const imageUrl = getPublicImageUrl(item.photo);
+
+    return (
+      <View style={styles.propiedadCard}>
+        {imageUrl ? (
+          <Image source={{ uri: imageUrl }} style={styles.propiedadImage} resizeMode="cover" />
+        ) : (
+          <View style={[styles.propiedadImage, styles.propiedadImagePlaceholder]}>
+            <Feather name="image" size={32} color="#cbd5e1" />
+          </View>
+        )}
+
+        <View style={styles.propiedadInfo}>
+          <Text style={styles.propiedadTitulo} numberOfLines={1}>
+            {item.title || 'Sin título'}
+          </Text>
+
+          <View style={styles.propiedadDetails}>
+            <Feather name="map-pin" size={14} color="#64748b" />
+            <Text style={styles.propiedadUbicacion} numberOfLines={1}>
+              {getUbicacion(item)}
+            </Text>
+          </View>
+
+          <Text style={styles.propiedadPrecio}>{getPrecio(item.price)}</Text>
+
+          <Text style={styles.categoriaText} numberOfLines={1}>
+            Categoría: {item.categoryName || 'Sin categoría'}
+          </Text>
+
+          <View style={styles.propiedadFooter}>
+            <Text style={styles.propiedadAnfitrion} numberOfLines={1}>
+              Host: {item.userId || 'Sin anfitrión'}
+            </Text>
+            <View style={[styles.estadoTag, { backgroundColor: `${estadoColor}20` }]}>
+              <Text style={[styles.estadoText, { color: estadoColor }]}>{getEstadoLabel(estado)}</Text>
+            </View>
           </View>
         </View>
+
+        <TouchableOpacity style={styles.actionIcon} activeOpacity={0.7}>
+          <Feather name="more-vertical" size={20} color="#cbd5e1" />
+        </TouchableOpacity>
       </View>
-      <TouchableOpacity style={styles.actionIcon}> 
-        <Feather name="more-vertical" size={20} color="#cbd5e1" />
-      </TouchableOpacity>
+    );
+  };
+
+  const renderHeader = () => (
+    <View>
+      <View style={styles.searchBox}>
+        <Feather name="search" size={18} color="#94a3b8" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Buscar por título, ubicación, categoría o host"
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholderTextColor="#cbd5e1"
+          autoCapitalize="none"
+        />
+      </View>
+
+      <View style={styles.stats}>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Total</Text>
+          <Text style={styles.statValue}>{stats.total}</Text>
+        </View>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Aprobadas</Text>
+          <Text style={styles.statValue}>{stats.aprobadas}</Text>
+        </View>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Pendientes</Text>
+          <Text style={styles.statValue}>{stats.pendientes}</Text>
+        </View>
+        <View style={styles.statItem}>
+          <Text style={styles.statLabel}>Rechazadas</Text>
+          <Text style={styles.statValue}>{stats.rechazadas}</Text>
+        </View>
+      </View>
+
+      {errorMessage ? (
+        <View style={styles.errorBox}>
+          <Feather name="alert-circle" size={18} color="#dc2626" />
+          <View style={styles.errorContent}>
+            <Text style={styles.errorTitle}>Error cargando propiedades</Text>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+          <TouchableOpacity onPress={() => loadPropiedades()}>
+            <Text style={styles.retryText}>Reintentar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </View>
   );
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color="#10b981" />
+          <Text style={styles.loaderText}>Cargando propiedades...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Propiedades</Text>
-        <Text style={styles.subtitle}>Hola, Panel de Propiedades</Text>
+        <Text style={styles.subtitle}>Gestión de propiedades en tiempo real</Text>
       </View>
 
-      <View style={styles.content}>
-        <View style={styles.searchBox}>
-          <Feather name="search" size={18} color="#94a3b8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Buscar propiedad..."
-            value={searchText}
-            onChangeText={setSearchText}
-            placeholderTextColor="#cbd5e1"
+      <FlatList
+        data={filteredPropiedades}
+        renderItem={renderPropiedad}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={renderHeader}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadPropiedades(true)}
+            tintColor="#10b981"
           />
-        </View>
-
-        <View style={styles.stats}>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>Total</Text>
-            <Text style={styles.statValue}>{propiedades.length}</Text>
+        }
+        contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Feather name="home" size={48} color="#cbd5e1" />
+            <Text style={styles.emptyText}>No se encontraron propiedades</Text>
           </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>Aprobadas</Text>
-            <Text style={styles.statValue}>{propiedades.filter(p => p.estado === 'aprobada').length}</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statLabel}>Pendientes</Text>
-            <Text style={styles.statValue}>{propiedades.filter(p => p.estado === 'pendiente').length}</Text>
-          </View>
-        </View>
-
-        <FlatList
-          data={filteredPropiedades}
-          renderItem={renderPropiedad}
-          keyExtractor={item => item.id}
-          scrollEnabled={false}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Feather name="home" size={48} color="#cbd5e1" />
-              <Text style={styles.emptyText}>No se encontraron propiedades</Text>
-            </View>
-          }
-        />
-      </View>
+        }
+      />
     </SafeAreaView>
   );
 };
@@ -131,6 +263,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
+  loaderText: {
+    fontSize: 14,
+    color: '#64748b',
   },
   header: {
     paddingHorizontal: 16,
@@ -149,10 +291,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#64748b',
   },
-  content: {
-    flex: 1,
+  listContent: {
     paddingHorizontal: 16,
     paddingVertical: 16,
+    paddingBottom: 30,
   },
   searchBox: {
     flexDirection: 'row',
@@ -171,11 +313,12 @@ const styles = StyleSheet.create({
   },
   stats: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
     marginBottom: 16,
   },
   statItem: {
-    flex: 1,
+    width: '47%',
     backgroundColor: '#ffffff',
     borderRadius: 10,
     padding: 12,
@@ -191,6 +334,35 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#10b981',
   },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 14,
+  },
+  errorContent: {
+    flex: 1,
+  },
+  errorTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#b91c1c',
+    marginBottom: 2,
+  },
+  errorText: {
+    fontSize: 12,
+    color: '#991b1b',
+  },
+  retryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#dc2626',
+  },
   propiedadCard: {
     backgroundColor: '#ffffff',
     borderRadius: 10,
@@ -203,6 +375,9 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 8,
+  },
+  propiedadImagePlaceholder: {
+    backgroundColor: '#e2e8f0',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -231,14 +406,21 @@ const styles = StyleSheet.create({
     color: '#f97316',
     marginBottom: 6,
   },
+  categoriaText: {
+    fontSize: 13,
+    color: '#64748b',
+    marginBottom: 4,
+  },
   propiedadFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   propiedadAnfitrion: {
     fontSize: 11,
     color: '#94a3b8',
+    flex: 1,
   },
   estadoTag: {
     borderRadius: 6,
