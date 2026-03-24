@@ -12,10 +12,10 @@ import {
   Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { checkSupabaseConnectivity, supabase } from '../lib/supabase';
 import { createUserSession } from '../lib/sessions';
 
-export default function LoginScreen({ route }: any) {
+export default function LoginScreen({ navigation, route }: any) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLogin, setIsLogin] = useState(true);
@@ -29,6 +29,24 @@ export default function LoginScreen({ route }: any) {
     }
   }, [route?.params?.isLogin]);
 
+  const getFriendlyAuthError = (error: any): string => {
+    const rawMessage = String(error?.message || '').trim();
+
+    if (rawMessage.includes('Network request failed')) {
+      return 'No se pudo conectar con el servidor de autenticacion. Verifica internet en el emulador y vuelve a intentar.';
+    }
+
+    if (rawMessage.includes('Invalid login credentials')) {
+      return 'Correo o contrasena incorrectos.';
+    }
+
+    if (rawMessage.includes('Email not confirmed')) {
+      return 'Tu correo aun no esta confirmado.';
+    }
+
+    return rawMessage || 'Ocurrio un error';
+  };
+
   const handleAuth = async () => {
     if (!email || !password) {
       Alert.alert('Error', 'Por favor completa todos los campos');
@@ -38,12 +56,37 @@ export default function LoginScreen({ route }: any) {
     setLoading(true);
     try {
       if (isLogin) {
+        const connectivity = await checkSupabaseConnectivity();
+        if (!connectivity.ok) {
+          console.warn('Supabase connectivity check failed:', connectivity);
+          if (connectivity.error === 'missing_config') {
+            throw new Error('Falta configuracion de Supabase en la app.');
+          }
+          throw new Error('Network request failed');
+        }
+
         // Iniciar sesión
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (error) throw error;
+        let signInError: any = null;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          const { error } = await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+
+          signInError = error;
+          if (!signInError) {
+            break;
+          }
+
+          const isNetworkError = String(signInError?.message || '').includes(
+            'Network request failed'
+          );
+          if (!isNetworkError || attempt === 2) {
+            break;
+          }
+        }
+
+        if (signInError) throw signInError;
 
         // Registrar sesión en BD después de login exitoso
         const sessionCreated = await createUserSession();
@@ -52,19 +95,17 @@ export default function LoginScreen({ route }: any) {
         }
         // No necesitamos navegar, App.tsx detectará el cambio automáticamente
       } else {
-        // Registrarse
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-        });
-        if (error) throw error;
-        Alert.alert(
-          'Éxito',
-          'Cuenta creada. Revisa tu email para confirmar tu cuenta.'
-        );
+        // El registro principal se realiza en RegisterScreen para usar el endpoint backend seguro.
+        navigation.navigate('Register');
+        return;
       }
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Ocurrió un error');
+      console.warn('Login error details:', {
+        name: error?.name,
+        message: error?.message,
+        status: error?.status,
+      });
+      Alert.alert('Error', getFriendlyAuthError(error));
     } finally {
       setLoading(false);
     }
@@ -88,7 +129,6 @@ export default function LoginScreen({ route }: any) {
           />
         </View>
         <View style={styles.header}>
-          <Text style={styles.title}>Zerkka</Text>
           <Text style={styles.subtitle}>
             {isLogin ? 'Inicia sesión' : 'Crea tu cuenta'}
           </Text>
@@ -153,7 +193,15 @@ export default function LoginScreen({ route }: any) {
             <Text style={styles.switchText}>
               {isLogin ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}
             </Text>
-            <TouchableOpacity onPress={() => setIsLogin(!isLogin)}>
+            <TouchableOpacity
+              onPress={() => {
+                if (isLogin) {
+                  navigation.navigate('Register');
+                  return;
+                }
+                setIsLogin(true);
+              }}
+            >
               <Text style={styles.switchLink}>
                 {isLogin ? 'Regístrate' : 'Inicia sesión'}
               </Text>
@@ -180,18 +228,12 @@ const styles = StyleSheet.create({
     marginBottom: 40,
   },
   logo: {
-    width: 120,
-    height: 60,
+    width: 150,
+    height: 75,
   },
   header: {
     alignItems: 'center',
     marginBottom: 48,
-  },
-  title: {
-    fontSize: 36,
-    fontWeight: 'bold',
-    color: '#ea580c',
-    marginBottom: 8,
   },
   subtitle: {
     fontSize: 18,

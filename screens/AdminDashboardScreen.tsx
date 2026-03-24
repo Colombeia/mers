@@ -1,1 +1,2 @@
-export { default } from './admin/AdminMenuScreen';
+import AdminMenuScreen from './admin/AdminMenuScreen';
+export default AdminMenuScreen;

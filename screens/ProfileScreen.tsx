@@ -8,8 +8,10 @@ import {
   Alert,
   ActivityIndicator,
   Image,
+  Linking,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from "../lib/supabase";
 import { User, UserRole } from "../types";
 
@@ -24,6 +26,12 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
   useEffect(() => {
     loadUserProfile();
   }, []);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadUserProfile();
+    }, [])
+  );
 
   const loadUserProfile = async () => {
     try {
@@ -69,6 +77,23 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
         },
       ]
     );
+  };
+
+  const handleHelpAndSupport = async () => {
+    const helpUrl = 'https://zerkka.online/ayuda';
+
+    try {
+      const canOpen = await Linking.canOpenURL(helpUrl);
+      if (!canOpen) {
+        Alert.alert('No disponible', 'No se pudo abrir el enlace de ayuda en este dispositivo.');
+        return;
+      }
+
+      await Linking.openURL(helpUrl);
+    } catch (error) {
+      console.error('Error abriendo ayuda y soporte:', error);
+      Alert.alert('Error', 'No se pudo abrir la página de ayuda y soporte.');
+    }
   };
 
   const getRoleLabel = (role: UserRole) => {
@@ -173,7 +198,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
           <View style={styles.infoContent}>
             <Text style={styles.infoLabel}>ID de Usuario</Text>
             <Text style={styles.infoValue} numberOfLines={1}>
-              {user?.id.substring(0, 20)}...
+              {user?.id ? `${user.id.substring(0, 20)}...` : 'No disponible'}
             </Text>
           </View>
         </View>
@@ -210,7 +235,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
           <Feather name="chevron-right" size={20} color="#cbd5e1" />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.menuItem}>
+        <TouchableOpacity style={styles.menuItem} onPress={handleHelpAndSupport}>
           <Feather name="help-circle" size={20} color="#64748b" />
           <Text style={styles.menuText}>Ayuda y Soporte</Text>
           <Feather name="chevron-right" size={20} color="#cbd5e1" />
@@ -242,8 +267,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   logo: {
-    width: 100,
-    height: 50,
+    width: 150,
+    height: 75,
   },
   header: {
     backgroundColor: "#ffffff",

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -8,322 +7,987 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   Image,
+  Linking,
+  Alert,
   Modal,
-  TextInput,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Feather, MaterialIcons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { BannerCarousel } from '../components/BannerCarousel';
+import OsmLeafletMap, { OsmLeafletMarker } from '../components/OsmLeafletMap';
+import { useBanners } from '../lib/hooks/useBanners';
+import {
+  categoryNamesMatch,
+  getPrimaryCategoryName,
+  toCategoryNames,
+} from '../lib/homeCategories';
+import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
-import { Home, PublishStatus } from '../types';
+import { Home, PublishStatus, User } from '../types';
 
 interface HomeScreenProps {
   navigation?: any;
   route?: any;
 }
 
-type SearchStep = 0 | 1 | 2;
+interface PropertyCategory {
+  id: string | number;
+  name: string;
+  icon?: string | null;
+}
 
-const STEP_LABELS = ['Dónde', 'Cuándo', 'Quién'];
+interface SearchModalRegion {
+  latitude: number;
+  longitude: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
+}
+
+interface HomeWithCoordinates {
+  home: Home;
+  latitude: number;
+  longitude: number;
+}
+
+type SearchStep = 1 | 2 | 3;
+
+const MEDIO1_TYPES = ['MEDIO1'] as const;
+const MEDIO2_TYPES = ['MEDIO2'] as const;
+const WEEK_DAYS = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab'];
+const MONTH_NAMES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+
+const REGION_SECTIONS = [
+  {
+    key: 'centro',
+    title: 'Región Centro',
+    codes: ['CC', 'MI', 'AR', 'CA', 'VA', 'CO', 'GU'],
+  },
+  {
+    key: 'oriente',
+    title: 'Región Oriente',
+    codes: ['AN', 'SU', 'MO', 'NE', 'BO', 'DA', 'AM'],
+  },
+  {
+    key: 'occidente',
+    title: 'Región Occidente',
+    codes: ['ZU', 'TA', 'ME', 'TR', 'LA', 'YA', 'PO', 'BA', 'AP', 'FA'],
+  },
+] as const;
+
+type RegionSectionKey = (typeof REGION_SECTIONS)[number]['key'];
+
+const REGION_CODE_TO_SECTION: Record<string, RegionSectionKey> = REGION_SECTIONS.reduce(
+  (acc, section) => {
+    section.codes.forEach((code) => {
+      acc[code] = section.key;
+    });
+    return acc;
+  },
+  {} as Record<string, RegionSectionKey>
+);
+
+const normalizeCountryCode = (value?: string | null) =>
+  String(value ?? '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+
+const DEFAULT_VENEZUELA_REGION: SearchModalRegion = {
+  latitude: 8.2,
+  longitude: -66.6,
+  latitudeDelta: 8,
+  longitudeDelta: 8,
+};
+
+const CATEGORY_ICON_ALIASES: Record<string, string> = {
+  home: 'home',
+  apartment: 'apartment',
+  bed: 'bed',
+  cabin: 'cabin',
+  glamping: 'camping',
+  'country-house': 'home-work',
+  countryhouse: 'home-work',
+  'full-house': 'house',
+  fullhouse: 'house',
+  'tiny-house': 'cottage',
+  tinyhouse: 'cottage',
+  beach: 'beach-access',
+  luxury: 'auto-awesome',
+  view: 'visibility',
+  star: 'star',
+};
+
+const MATERIAL_ICON_GLYPH_MAP =
+  ((MaterialIcons as unknown as { glyphMap?: Record<string, number> }).glyphMap as
+    | Record<string, number>
+    | undefined) || {};
+
+const normalizeCategoryIconKey = (value?: string | null) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '-');
+
+const resolveCategoryIconName = (value?: string | null) => {
+  const normalizedKey = normalizeCategoryIconKey(value);
+  if (!normalizedKey) return 'category';
+
+  const alias = CATEGORY_ICON_ALIASES[normalizedKey] || normalizedKey;
+  if (Object.prototype.hasOwnProperty.call(MATERIAL_ICON_GLYPH_MAP, alias)) {
+    return alias;
+  }
+
+  return 'category';
+};
+
+const toCoordinateNumber = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return null;
+};
+
+const toRadians = (value: number) => (value * Math.PI) / 180;
+
+const distanceInKm = (
+  fromLatitude: number,
+  fromLongitude: number,
+  toLatitude: number,
+  toLongitude: number
+) => {
+  const earthRadiusKm = 6371;
+  const deltaLat = toRadians(toLatitude - fromLatitude);
+  const deltaLng = toRadians(toLongitude - fromLongitude);
+
+  const a =
+    Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
+    Math.cos(toRadians(fromLatitude)) *
+      Math.cos(toRadians(toLatitude)) *
+      Math.sin(deltaLng / 2) *
+      Math.sin(deltaLng / 2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return earthRadiusKm * c;
+};
+
+const getFallbackOffsetByIndex = (index: number) => {
+  const pattern = [
+    { lat: 0, lng: 0 },
+    { lat: 0.06, lng: 0.04 },
+    { lat: -0.05, lng: 0.05 },
+    { lat: 0.04, lng: -0.06 },
+    { lat: -0.06, lng: -0.03 },
+    { lat: 0.08, lng: -0.01 },
+    { lat: -0.02, lng: 0.08 },
+  ];
+
+  return pattern[index % pattern.length];
+};
+
+const startOfDay = (date: Date) =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+const formatDateKey = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const formatSearchDate = (date: Date | null) => {
+  if (!date) return 'Seleccionar';
+
+  return date.toLocaleDateString('es-VE', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const calculateNights = (startDate: Date | null, endDate: Date | null) => {
+  if (!startDate || !endDate) return 0;
+
+  const start = startOfDay(startDate).getTime();
+  const end = startOfDay(endDate).getTime();
+
+  if (end <= start) return 0;
+  return Math.round((end - start) / (1000 * 60 * 60 * 24));
+};
+
+const deltaToZoom = (delta: number) => {
+  const safeDelta = Math.max(delta, 0.0001);
+  const estimated = Math.round(Math.log2(360 / safeDelta));
+  return Math.min(18, Math.max(4, estimated));
+};
+
+const STATE_METADATA: Record<
+  string,
+  { label: string; latitude: number; longitude: number }
+> = {
+  AM: { label: 'Amazonas', latitude: 5.6605, longitude: -67.5836 },
+  AN: { label: 'Anzoategui', latitude: 10.1333, longitude: -64.6833 },
+  AP: { label: 'Apure', latitude: 7.894, longitude: -67.4725 },
+  AR: { label: 'Aragua', latitude: 10.2469, longitude: -67.5958 },
+  BA: { label: 'Barinas', latitude: 8.6226, longitude: -70.2075 },
+  BO: { label: 'Bolivar', latitude: 8.1222, longitude: -63.5497 },
+  CA: { label: 'Carabobo', latitude: 10.162, longitude: -68.0077 },
+  CC: { label: 'Caracas', latitude: 10.488, longitude: -66.879 },
+  CO: { label: 'Cojedes', latitude: 9.6222, longitude: -68.835 },
+  DA: { label: 'Delta Amacuro', latitude: 8.8833, longitude: -61.8333 },
+  FA: { label: 'Falcon', latitude: 11.4045, longitude: -69.6734 },
+  GU: { label: 'Guarico', latitude: 9.9037, longitude: -67.3543 },
+  LA: { label: 'Lara', latitude: 10.0678, longitude: -69.3467 },
+  ME: { label: 'Merida', latitude: 8.5897, longitude: -71.1449 },
+  MI: { label: 'Miranda', latitude: 10.276, longitude: -66.605 },
+  MO: { label: 'Monagas', latitude: 9.7489, longitude: -63.1767 },
+  NE: { label: 'Nueva Esparta', latitude: 11.0289, longitude: -63.8628 },
+  PO: { label: 'Portuguesa', latitude: 9.5545, longitude: -69.1956 },
+  SU: { label: 'Sucre', latitude: 10.456, longitude: -64.1675 },
+  TA: { label: 'Tachira', latitude: 7.7669, longitude: -72.225 },
+  TR: { label: 'Trujillo', latitude: 9.37, longitude: -70.4347 },
+  VA: { label: 'La Guaira', latitude: 10.6003, longitude: -66.9336 },
+  YA: { label: 'Yaracuy', latitude: 10.3399, longitude: -68.7447 },
+  ZU: { label: 'Zulia', latitude: 10.6317, longitude: -71.6406 },
+};
+
+const STATE_LABEL_TO_CODE = Object.entries(STATE_METADATA).reduce(
+  (acc, [code, meta]) => {
+    acc[normalizeCountryCode(meta.label)] = code;
+    return acc;
+  },
+  {} as Record<string, string>
+);
+
+const STATE_ALIASES: Record<string, string> = {
+  'DISTRITO CAPITAL': 'CC',
+};
+
+const toStateKey = (value?: string | null) => {
+  const token = normalizeCountryCode(value);
+  if (!token) return '';
+
+  if (STATE_METADATA[token]) return token;
+  if (STATE_ALIASES[token]) return STATE_ALIASES[token];
+  if (STATE_LABEL_TO_CODE[token]) return STATE_LABEL_TO_CODE[token];
+
+  return token;
+};
+
+const toTitleCase = (value: string) =>
+  value
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+
+
+const getStateLabel = (value?: string | null) => {
+  const key = toStateKey(value);
+  if (!key) return '';
+
+  return STATE_METADATA[key]?.label || toTitleCase(key.replace(/[_-]+/g, ' '));
+};
 
 export default function HomeScreen({ navigation, route }: HomeScreenProps) {
+  const [categories, setCategories] = useState<PropertyCategory[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [homes, setHomes] = useState<Home[]>([]);
+  const [homesLoadError, setHomesLoadError] = useState<string | null>(null);
   const [loadingHomes, setLoadingHomes] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [searchModalVisible, setSearchModalVisible] = useState(false);
+  const [searchStep, setSearchStep] = useState<SearchStep>(1);
 
-  const [showSearchModal, setShowSearchModal] = useState(false);
-  const [searchStep, setSearchStep] = useState<SearchStep>(0);
-  const [locationQuery, setLocationQuery] = useState('');
+  const [selectedStateFilter, setSelectedStateFilter] = useState<string | null>(null);
+  const [nearMeEnabled, setNearMeEnabled] = useState(false);
+  const [selectedStartDate, setSelectedStartDate] = useState<Date | null>(null);
+  const [selectedEndDate, setSelectedEndDate] = useState<Date | null>(null);
+  const [selectedGuestsCount, setSelectedGuestsCount] = useState(1);
+  const [selectedRoomsCount, setSelectedRoomsCount] = useState(1);
+  const [selectedBathroomsCount, setSelectedBathroomsCount] = useState(1);
 
-  const [searchLocation, setSearchLocation] = useState('');
-  const [checkInDate, setCheckInDate] = useState<Date | null>(null);
-  const [checkOutDate, setCheckOutDate] = useState<Date | null>(null);
-  const [guests, setGuests] = useState(1);
-  const [bedrooms, setBedrooms] = useState(0);
-  const [bathrooms, setBathrooms] = useState(0);
-  const [unavailableHomeIds, setUnavailableHomeIds] = useState<Set<string>>(new Set());
-  const [loadingAvailability, setLoadingAvailability] = useState(false);
+  const [draftStateFilter, setDraftStateFilter] = useState<string | null>(null);
+  const [draftNearMeEnabled, setDraftNearMeEnabled] = useState(false);
+  const [draftStartDate, setDraftStartDate] = useState<Date | null>(null);
+  const [draftEndDate, setDraftEndDate] = useState<Date | null>(null);
+  const [draftGuestsCount, setDraftGuestsCount] = useState(1);
+  const [draftRoomsCount, setDraftRoomsCount] = useState(1);
+  const [draftBathroomsCount, setDraftBathroomsCount] = useState(1);
+  const [calendarMonth, setCalendarMonth] = useState(
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+  );
+
+  const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(
+    null
+  );
+  const [isLocatingUser, setIsLocatingUser] = useState(false);
+  const [selectedMapPreviewHomeId, setSelectedMapPreviewHomeId] = useState<string | null>(null);
+
+  const resetHomeToken = route?.params?.resetHomeToken;
+  const openSearchToken = route?.params?.openSearchToken;
+
+  const openSearchModalFromCurrentFilters = () => {
+    setSearchStep(1);
+    setDraftStateFilter(selectedStateFilter);
+    setDraftNearMeEnabled(nearMeEnabled);
+    setDraftStartDate(selectedStartDate);
+    setDraftEndDate(selectedEndDate);
+    setDraftGuestsCount(selectedGuestsCount);
+    setDraftRoomsCount(selectedRoomsCount);
+    setDraftBathroomsCount(selectedBathroomsCount);
+
+    if (selectedStartDate) {
+      setCalendarMonth(new Date(selectedStartDate.getFullYear(), selectedStartDate.getMonth(), 1));
+    } else {
+      const now = new Date();
+      setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+    }
+
+    setSearchModalVisible(true);
+  };
+
+  const { banners: medio1Banners } = useBanners(MEDIO1_TYPES);
+  const { banners: medio2Banners } = useBanners(MEDIO2_TYPES);
+  const [middleBannerAspectRatios, setMiddleBannerAspectRatios] = useState<Record<string, number>>({});
+
+  const middleBanners = useMemo(() => {
+    const uniqueById = new Map<string, (typeof medio1Banners)[number]>();
+
+    [...medio1Banners, ...medio2Banners].forEach((banner) => {
+      if (!uniqueById.has(banner.id)) {
+        uniqueById.set(banner.id, banner);
+      }
+    });
+
+    return Array.from(uniqueById.values());
+  }, [medio1Banners, medio2Banners]);
 
   useEffect(() => {
-    loadHomes();
+    loadCategories();
   }, []);
 
-  const loadHomes = async () => {
+  useEffect(() => {
+    middleBanners.forEach((banner) => {
+      if (!banner.imageUrl) return;
+
+      Image.getSize(
+        banner.imageUrl,
+        (width, height) => {
+          if (!width || !height) return;
+
+          const ratio = width / height;
+          setMiddleBannerAspectRatios((prev) => {
+            if (prev[banner.id]) return prev;
+            return { ...prev, [banner.id]: ratio };
+          });
+        },
+        () => {
+          setMiddleBannerAspectRatios((prev) => {
+            if (prev[banner.id]) return prev;
+            return { ...prev, [banner.id]: 5.2 };
+          });
+        }
+      );
+    });
+  }, [middleBanners]);
+
+  useEffect(() => {
+    loadCurrentUser();
+  }, []);
+
+  useEffect(() => {
+    loadHomes(selectedCategory);
+  }, [selectedCategory]);
+
+  const loadCurrentUser = async () => {
     try {
-      const { data: homesData, error: homesError } = await supabase
-        .from('Home')
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData?.user?.id) {
+        return;
+      }
+
+      const { data: userProfile, error } = await supabase
+        .from('User')
         .select('*')
-        .eq('publishStatus', PublishStatus.APPROVED)
-        .eq('addedCategory', true)
-        .eq('addedLocation', true)
-        .eq('addedDescription', true)
-        .order('createdAt', { ascending: false });
+        .eq('id', authData.user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.warn('Error cargando usuario actual en Home:', error);
+        return;
+      }
+
+      if (userProfile) {
+        setCurrentUser(userProfile as User);
+      }
+    } catch (error) {
+      console.warn('Error inesperado cargando usuario actual en Home:', error);
+    }
+  };
+
+  const buildHomesQuery = () =>
+    supabase
+      .from('Home')
+      .select('*')
+      .eq('publishStatus', PublishStatus.APPROVED)
+      .eq('addedCategory', true)
+      .eq('addedLocation', true)
+      .eq('addedDescription', true)
+      .order('createdAt', { ascending: false });
+
+  const filterHomesBySelectedCategory = (homesData: Home[], category: string): Home[] =>
+    homesData.filter((home) => categoryNamesMatch(home.categoryName, category));
+
+  const buildCategoryOptionsFromHomes = (homesData: Home[]): PropertyCategory[] => {
+    const categoryByKey = new Map<string, string>();
+
+    homesData.forEach((home) => {
+      toCategoryNames(home.categoryName).forEach((categoryName) => {
+        const trimmed = categoryName.trim();
+        if (!trimmed) return;
+
+        const normalizedKey = trimmed.toLowerCase();
+        if (!categoryByKey.has(normalizedKey)) {
+          categoryByKey.set(normalizedKey, trimmed);
+        }
+      });
+    });
+
+    return Array.from(categoryByKey.entries())
+      .map(([key, name]) => ({
+        id: `home-${key}`,
+        name,
+        icon: null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  };
+
+  const handleHomesLoadError = (error: unknown) => {
+    const errorCode = String((error as any)?.code || '');
+    const errorMessage = String((error as any)?.message || '').toLowerCase();
+
+    const isPublicPermissionError =
+      errorCode === '42501' &&
+      (errorMessage.includes('schema public') ||
+        errorMessage.includes('permission denied for table') ||
+        errorMessage.includes('permission denied for relation'));
+
+    if (isPublicPermissionError) {
+      setHomesLoadError(
+        'Faltan permisos en Supabase para el esquema public. Ejecuta el script fix-public-schema-permissions.sql en SQL Editor.'
+      );
+      console.error('Error cargando propiedades en Home (permisos public):', error);
+      return;
+    }
+
+    setHomesLoadError('No se pudieron cargar los alojamientos. Intenta de nuevo en unos segundos.');
+    console.error('Error cargando propiedades en Home:', error);
+  };
+
+  const loadHomes = async (category: string | null = selectedCategory) => {
+    setLoadingHomes(true);
+    setHomesLoadError(null);
+
+    try {
+      if (category) {
+        const { data: arrayFilteredHomes, error: arrayFilterError } = await buildHomesQuery().contains(
+          'categoryName',
+          [category]
+        );
+
+        if (!arrayFilterError && (arrayFilteredHomes || []).length > 0) {
+          setHomes((arrayFilteredHomes || []) as Home[]);
+          return;
+        }
+
+        if (arrayFilterError) {
+          if (String((arrayFilterError as any)?.code || '') === '42501') {
+            handleHomesLoadError(arrayFilterError);
+            setHomes([]);
+            return;
+          }
+
+          console.warn(
+            'Filtro por arreglo categoryName falló. Intentando filtro legado:',
+            arrayFilterError
+          );
+        }
+
+        const { data: legacyFilteredHomes, error: legacyFilterError } = await buildHomesQuery().eq(
+          'categoryName',
+          category
+        );
+
+        if (!legacyFilterError && (legacyFilteredHomes || []).length > 0) {
+          setHomes((legacyFilteredHomes || []) as Home[]);
+          return;
+        }
+
+        if (legacyFilterError) {
+          if (String((legacyFilterError as any)?.code || '') === '42501') {
+            handleHomesLoadError(legacyFilterError);
+            setHomes([]);
+            return;
+          }
+
+          console.warn(
+            'Filtro legado por categoryName falló. Intentando fallback local:',
+            legacyFilterError
+          );
+        }
+
+        const { data: allHomesData, error: allHomesError } = await buildHomesQuery();
+        if (allHomesError) {
+          handleHomesLoadError(allHomesError);
+          setHomes([]);
+          return;
+        }
+
+        const locallyFilteredHomes = filterHomesBySelectedCategory(
+          (allHomesData || []) as Home[],
+          category
+        );
+
+        setHomes(locallyFilteredHomes);
+        return;
+      }
+
+      const { data: homesData, error: homesError } = await buildHomesQuery();
 
       if (homesError) {
-        console.error('Error cargando propiedades en Home:', homesError);
+        handleHomesLoadError(homesError);
         setHomes([]);
         return;
       }
 
-      setHomes(homesData || []);
+      setHomes((homesData || []) as Home[]);
     } catch (error) {
-      console.error('Error inesperado cargando propiedades en Home:', error);
+      handleHomesLoadError(error);
       setHomes([]);
     } finally {
       setLoadingHomes(false);
     }
   };
 
-  const canOpenDetail =
-    navigation?.getState?.()?.routeNames?.includes('HomeDetail') || false;
+  const loadCategories = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('property_types')
+        .select('id, name, icon')
+        .order('name', { ascending: true });
 
-  const locationOptions = useMemo(() => {
-    const values = homes
-      .map((home) => [home.municipality, home.country].filter(Boolean).join(', '))
-      .filter(Boolean);
-    return Array.from(new Set(values));
-  }, [homes]);
+      if (error) {
+        console.error('Error cargando categorías:', error);
 
-  const filteredLocationOptions = useMemo(() => {
-    if (!locationQuery.trim()) return locationOptions;
-    return locationOptions.filter((location) =>
-      location.toLowerCase().includes(locationQuery.toLowerCase())
-    );
-  }, [locationOptions, locationQuery]);
+        const { data: fallbackHomesData, error: fallbackHomesError } = await buildHomesQuery();
 
-  const dateOptions = useMemo(() => {
-    const baseDate = new Date();
-    baseDate.setHours(0, 0, 0, 0);
+        if (!fallbackHomesError) {
+          const fallbackCategories = buildCategoryOptionsFromHomes((fallbackHomesData || []) as Home[]);
 
-    return Array.from({ length: 45 }, (_, index) => {
-      const nextDate = new Date(baseDate);
-      nextDate.setDate(baseDate.getDate() + index);
-      return nextDate;
-    });
-  }, []);
+          if (fallbackCategories.length > 0) {
+            console.warn(
+              'Usando categorias derivadas de Home por falta de acceso a property_types.'
+            );
+            setCategories(fallbackCategories);
+            return;
+          }
+        } else {
+          console.warn('Fallback de categorías desde Home falló:', fallbackHomesError);
+        }
 
-  const checkoutOptions = useMemo(() => {
-    if (!checkInDate) return dateOptions;
-    return dateOptions.filter((option) => option >= checkInDate);
-  }, [dateOptions, checkInDate]);
-
-  useEffect(() => {
-    const loadUnavailableHomes = async () => {
-      if (!checkInDate || !checkOutDate) {
-        setUnavailableHomeIds(new Set());
+        setCategories([]);
         return;
       }
 
-      setLoadingAvailability(true);
+      setCategories((data || []) as PropertyCategory[]);
+    } catch (error) {
+      console.error('Error inesperado cargando categorías:', error);
+      setCategories([]);
+    }
+  };
 
-      try {
-        const start = new Date(checkInDate);
-        start.setHours(0, 0, 0, 0);
+  const resetHomeToMain = () => {
+    setSearchModalVisible(false);
+    setSearchStep(1);
+    setSelectedMapPreviewHomeId(null);
 
-        const end = new Date(checkOutDate);
-        end.setHours(23, 59, 59, 999);
+    setSelectedCategory(null);
 
-        const { data, error } = await supabase
-          .from('Reservation')
-          .select('homeId')
-          .in('status', ['PENDING', 'CONFIRMED'])
-          .lte('startDate', end.toISOString())
-          .gte('endDate', start.toISOString());
+    setSelectedStateFilter(null);
+    setNearMeEnabled(false);
+    setSelectedStartDate(null);
+    setSelectedEndDate(null);
+    setSelectedGuestsCount(1);
+    setSelectedRoomsCount(1);
+    setSelectedBathroomsCount(1);
 
-        if (error) {
-          console.error('Error cargando disponibilidad:', error);
-          setUnavailableHomeIds(new Set());
-          return;
+    setDraftStateFilter(null);
+    setDraftNearMeEnabled(false);
+    setDraftStartDate(null);
+    setDraftEndDate(null);
+    setDraftGuestsCount(1);
+    setDraftRoomsCount(1);
+    setDraftBathroomsCount(1);
+
+    setUserLocation(null);
+  };
+
+  useEffect(() => {
+    if (!resetHomeToken) return;
+    resetHomeToMain();
+  }, [resetHomeToken]);
+
+  useEffect(() => {
+    if (!openSearchToken) return;
+    openSearchModalFromCurrentFilters();
+  }, [openSearchToken]);
+
+  const canOpenDetail = true;
+
+  const displayName = useMemo(() => {
+    const firstName = currentUser?.firstName?.trim();
+    if (firstName) {
+      return firstName;
+    }
+
+    const emailPrefix = currentUser?.email?.split('@')[0]?.trim();
+    return emailPrefix || 'Usuario';
+  }, [currentUser]);
+
+  const homesWithCoordinates = useMemo(() => {
+    return homes
+      .map((home) => {
+        const latitude = getHomeLatitude(home);
+        const longitude = getHomeLongitude(home);
+
+        if (latitude === null || longitude === null) {
+          return null;
         }
 
-        const ids = new Set<string>(
-          (data || [])
-            .map((row: { homeId?: string | null }) => row.homeId)
-            .filter((homeId): homeId is string => Boolean(homeId))
-        );
+        return { home, latitude, longitude } as HomeWithCoordinates;
+      })
+      .filter((item): item is HomeWithCoordinates => item !== null);
+  }, [homes]);
 
-        setUnavailableHomeIds(ids);
-      } catch (error) {
-        console.error('Error validando disponibilidad:', error);
-        setUnavailableHomeIds(new Set());
-      } finally {
-        setLoadingAvailability(false);
-      }
-    };
+  const statesWithHomes = useMemo(() => {
+    const groupedByState = new Map<string, number>();
 
-    loadUnavailableHomes();
-  }, [checkInDate, checkOutDate]);
+    homes.forEach((home) => {
+      const code = toStateKey(home.country);
+      if (!code) return;
 
-  const toCount = (value?: string | null) => {
-    const parsed = Number(value ?? 0);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
+      groupedByState.set(code, (groupedByState.get(code) || 0) + 1);
+    });
+
+    return Array.from(groupedByState.entries())
+      .map(([code, count]) => ({
+        code,
+        count,
+        label: getStateLabel(code),
+      }))
+      .sort((a, b) => {
+        if (a.code === 'CC') return -1;
+        if (b.code === 'CC') return 1;
+        return a.label.localeCompare(b.label, 'es');
+      });
+  }, [homes]);
+
+  const hasActiveSearch =
+    selectedStateFilter !== null ||
+    nearMeEnabled ||
+    selectedGuestsCount > 1 ||
+    selectedRoomsCount > 1 ||
+    selectedBathroomsCount > 1;
 
   const filteredHomes = useMemo(() => {
-    const normalizedLocation = searchLocation.trim().toLowerCase();
+    let result = homes;
 
-    return homes.filter((home) => {
-      if (normalizedLocation) {
-        const locationValue = [home.municipality, home.country, home.exactAddress]
-          .filter(Boolean)
-          .join(', ')
-          .toLowerCase();
+    if (selectedStateFilter) {
+      result = result.filter(
+        (home) => toStateKey(home.country) === selectedStateFilter
+      );
+    }
 
-        if (!locationValue.includes(normalizedLocation)) {
-          return false;
-        }
-      }
+    result = result.filter((home) => {
+      const homeGuests = toCoordinateNumber(home.guests) ?? 1;
+      const homeRooms = toCoordinateNumber(home.bedrooms) ?? 1;
+      const homeBathrooms = toCoordinateNumber(home.bathrooms) ?? 1;
 
-      const homeGuests = toCount(home.guests);
-      const homeBedrooms = toCount(home.bedrooms);
-      const homeBathrooms = toCount(home.bathrooms);
-
-      if (guests > 1 && homeGuests < guests) {
-        return false;
-      }
-
-      if (bedrooms > 0 && homeBedrooms < bedrooms) {
-        return false;
-      }
-
-      if (bathrooms > 0 && homeBathrooms < bathrooms) {
-        return false;
-      }
-
-      if (checkInDate && checkOutDate && unavailableHomeIds.has(home.id)) {
-        return false;
-      }
-
-      return true;
+      return (
+        homeGuests >= selectedGuestsCount &&
+        homeRooms >= selectedRoomsCount &&
+        homeBathrooms >= selectedBathroomsCount
+      );
     });
+
+    if (nearMeEnabled && userLocation) {
+      result = [...result].sort((homeA, homeB) => {
+        const latA = getHomeLatitude(homeA);
+        const lngA = getHomeLongitude(homeA);
+        const latB = getHomeLatitude(homeB);
+        const lngB = getHomeLongitude(homeB);
+
+        const distanceA =
+          latA !== null && lngA !== null
+            ? distanceInKm(userLocation.latitude, userLocation.longitude, latA, lngA)
+            : Number.POSITIVE_INFINITY;
+
+        const distanceB =
+          latB !== null && lngB !== null
+            ? distanceInKm(userLocation.latitude, userLocation.longitude, latB, lngB)
+            : Number.POSITIVE_INFINITY;
+
+        return distanceA - distanceB;
+      });
+    }
+
+    return result;
   }, [
     homes,
-    searchLocation,
-    guests,
-    bedrooms,
-    bathrooms,
-    checkInDate,
-    checkOutDate,
-    unavailableHomeIds,
+    nearMeEnabled,
+    selectedBathroomsCount,
+    selectedGuestsCount,
+    selectedRoomsCount,
+    selectedStateFilter,
+    userLocation,
   ]);
 
-  const isPrimaryButtonDisabled = useMemo(() => {
-    if (searchStep === 0) return !searchLocation.trim();
-    if (searchStep === 1) {
-      return !checkInDate || !checkOutDate || checkOutDate < checkInDate;
+  const filteredHomesForMap = useMemo(() => {
+    return filteredHomes
+      .map((home, index) => {
+        const latitude = getHomeLatitude(home);
+        const longitude = getHomeLongitude(home);
+
+        if (latitude !== null && longitude !== null) {
+          return { home, latitude, longitude };
+        }
+
+        const stateCode = toStateKey(home.country);
+        const stateCoordinates = STATE_METADATA[stateCode];
+        if (!stateCoordinates) return null;
+
+        const offset = getFallbackOffsetByIndex(index);
+
+        return {
+          home,
+          latitude: stateCoordinates.latitude + offset.lat,
+          longitude: stateCoordinates.longitude + offset.lng,
+        };
+      })
+      .filter(
+        (pin): pin is { home: Home; latitude: number; longitude: number } => pin !== null
+      );
+  }, [filteredHomes]);
+
+  const selectedMapPreviewHome = useMemo(() => {
+    if (!selectedMapPreviewHomeId) return null;
+
+    return (
+      filteredHomesForMap.find((item) => item.home.id === selectedMapPreviewHomeId)?.home ||
+      null
+    );
+  }, [filteredHomesForMap, selectedMapPreviewHomeId]);
+
+  useEffect(() => {
+    if (!selectedMapPreviewHomeId) return;
+
+    const existsInMap = filteredHomesForMap.some(
+      (item) => item.home.id === selectedMapPreviewHomeId
+    );
+
+    if (!existsInMap) {
+      setSelectedMapPreviewHomeId(null);
     }
-    return false;
-  }, [searchStep, searchLocation, checkInDate, checkOutDate]);
+  }, [filteredHomesForMap, selectedMapPreviewHomeId]);
 
-  const formatDate = (date: Date | null) => {
-    if (!date) return 'Sin fecha';
-    return date.toLocaleDateString('es-ES', {
-      day: 'numeric',
-      month: 'short',
-    });
-  };
+  const searchResultsMapRegion = useMemo<SearchModalRegion>(() => {
+    if (nearMeEnabled && userLocation) {
+      return {
+        latitude: userLocation.latitude,
+        longitude: userLocation.longitude,
+        latitudeDelta: 0.9,
+        longitudeDelta: 0.9,
+      };
+    }
 
-  const openSearchFlow = () => {
-    setSearchStep(0);
-    setShowSearchModal(true);
-  };
+    if (selectedStateFilter && STATE_METADATA[selectedStateFilter]) {
+      return {
+        latitude: STATE_METADATA[selectedStateFilter].latitude,
+        longitude: STATE_METADATA[selectedStateFilter].longitude,
+        latitudeDelta: 1.3,
+        longitudeDelta: 1.3,
+      };
+    }
 
-  const closeSearchFlow = () => {
-    setShowSearchModal(false);
-    setLocationQuery('');
-  };
+    if (filteredHomesForMap.length === 0) {
+      return DEFAULT_VENEZUELA_REGION;
+    }
 
-  useFocusEffect(
-    React.useCallback(() => {
-      if (route?.params?.openSearchOnMount) {
-        setSearchStep(0);
-        setShowSearchModal(true);
-      }
-    }, [route?.params?.openSearchOnMount])
+    const latitudes = filteredHomesForMap.map((item) => item.latitude);
+    const longitudes = filteredHomesForMap.map((item) => item.longitude);
+
+    const minLat = Math.min(...latitudes);
+    const maxLat = Math.max(...latitudes);
+    const minLng = Math.min(...longitudes);
+    const maxLng = Math.max(...longitudes);
+
+    const centerLat = (minLat + maxLat) / 2;
+    const centerLng = (minLng + maxLng) / 2;
+
+    const latitudeDelta = Math.max((maxLat - minLat) * 1.5, 0.35);
+    const longitudeDelta = Math.max((maxLng - minLng) * 1.5, 0.35);
+
+    return {
+      latitude: centerLat,
+      longitude: centerLng,
+      latitudeDelta,
+      longitudeDelta,
+    };
+  }, [filteredHomesForMap, nearMeEnabled, selectedStateFilter, userLocation]);
+
+  const searchResultsMapMarkers = useMemo<OsmLeafletMarker[]>(() => {
+    return filteredHomesForMap.map(({ home, latitude, longitude }) => ({
+      id: home.id,
+      latitude,
+      longitude,
+      label: `$${Math.round(Number(home.price || 0))}`,
+      variant: 'chip',
+    }));
+  }, [filteredHomesForMap]);
+
+  const searchResultsMapZoom = useMemo(
+    () => deltaToZoom(searchResultsMapRegion.latitudeDelta),
+    [searchResultsMapRegion.latitudeDelta]
   );
 
-  const clearSearchFilters = () => {
-    setSearchLocation('');
-    setCheckInDate(null);
-    setCheckOutDate(null);
-    setGuests(1);
-    setBedrooms(0);
-    setBathrooms(0);
-    setLocationQuery('');
-    setUnavailableHomeIds(new Set());
-    setSearchStep(0);
+  const searchTriggerLabel = useMemo(() => {
+    if (nearMeEnabled) {
+      return 'Cerca de mí';
+    }
+
+    if (selectedStateFilter) {
+      return `Buscar en ${getStateLabel(selectedStateFilter)}`;
+    }
+
+    return 'Buscar destino, ciudad...';
+  }, [nearMeEnabled, selectedStateFilter]);
+
+  const canContinueFromStep1 = draftStateFilter !== null || draftNearMeEnabled;
+  const selectedNights = useMemo(
+    () => calculateNights(draftStartDate, draftEndDate),
+    [draftEndDate, draftStartDate]
+  );
+  const canContinueFromStep2 = selectedNights > 0;
+
+  const calendarDays = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstOfMonth = new Date(year, month, 1);
+    const lastOfMonth = new Date(year, month + 1, 0);
+
+    const leadingEmptyDays = firstOfMonth.getDay();
+    const totalMonthDays = lastOfMonth.getDate();
+
+    const days: Array<Date | null> = [];
+
+    for (let i = 0; i < leadingEmptyDays; i += 1) {
+      days.push(null);
+    }
+
+    for (let day = 1; day <= totalMonthDays; day += 1) {
+      days.push(new Date(year, month, day));
+    }
+
+    while (days.length % 7 !== 0) {
+      days.push(null);
+    }
+
+    return days;
+  }, [calendarMonth]);
+
+  const isDatePast = (date: Date) => startOfDay(date) < startOfDay(new Date());
+
+  const isInDraftRange = (date: Date) => {
+    if (!draftStartDate || !draftEndDate) return false;
+
+    const target = startOfDay(date).getTime();
+    return (
+      target >= startOfDay(draftStartDate).getTime() &&
+      target <= startOfDay(draftEndDate).getTime()
+    );
   };
 
-  const goBackStep = () => {
-    if (searchStep === 0) {
-      closeSearchFlow();
+  const onSelectDraftDate = (date: Date) => {
+    const selected = startOfDay(date);
+
+    if (isDatePast(selected)) return;
+
+    if (!draftStartDate || (draftStartDate && draftEndDate)) {
+      setDraftStartDate(selected);
+      setDraftEndDate(null);
       return;
     }
 
-    setSearchStep((prev) => (prev - 1) as SearchStep);
-  };
-
-  const goNextStep = () => {
-    if (searchStep === 2) {
-      closeSearchFlow();
+    if (selected <= draftStartDate) {
+      setDraftStartDate(selected);
+      setDraftEndDate(null);
       return;
     }
 
-    setSearchStep((prev) => (prev + 1) as SearchStep);
+    setDraftEndDate(selected);
   };
 
-  const selectCheckInDate = (date: Date) => {
-    setCheckInDate(date);
-    if (checkOutDate && date > checkOutDate) {
-      setCheckOutDate(null);
-    }
-  };
+  const homesByRegion = useMemo(() => {
+    const byRegion: Record<RegionSectionKey, Home[]> = {
+      centro: [],
+      oriente: [],
+      occidente: [],
+    };
+    const otherHomes: Home[] = [];
 
-  const applyQuickRange = (type: 'today' | 'tomorrow' | 'weekend') => {
-    const baseDate = new Date();
-    baseDate.setHours(0, 0, 0, 0);
+    homes.forEach((home) => {
+      const code = toStateKey(home.country);
+      const regionKey = REGION_CODE_TO_SECTION[code];
 
-    if (type === 'today') {
-      const checkOut = new Date(baseDate);
-      checkOut.setDate(baseDate.getDate() + 1);
-      setCheckInDate(baseDate);
-      setCheckOutDate(checkOut);
-      return;
-    }
+      if (regionKey) {
+        if (byRegion[regionKey].length < 9) {
+          byRegion[regionKey].push(home);
+        }
+        return;
+      }
 
-    if (type === 'tomorrow') {
-      const checkIn = new Date(baseDate);
-      checkIn.setDate(baseDate.getDate() + 1);
-      const checkOut = new Date(checkIn);
-      checkOut.setDate(checkIn.getDate() + 1);
-      setCheckInDate(checkIn);
-      setCheckOutDate(checkOut);
-      return;
-    }
+      if (otherHomes.length < 9) {
+        otherHomes.push(home);
+      }
+    });
 
-    const saturday = new Date(baseDate);
-    const dayOfWeek = saturday.getDay();
-    const diffToSaturday = (6 - dayOfWeek + 7) % 7;
-    saturday.setDate(baseDate.getDate() + diffToSaturday);
-    const sunday = new Date(saturday);
-    sunday.setDate(saturday.getDate() + 1);
-    setCheckInDate(saturday);
-    setCheckOutDate(sunday);
-  };
-
-  const adjustCounter = (
-    value: number,
-    setter: React.Dispatch<React.SetStateAction<number>>,
-    direction: 'minus' | 'plus',
-    min: number,
-    max: number
-  ) => {
-    if (direction === 'minus') {
-      setter(Math.max(min, value - 1));
-      return;
-    }
-
-    setter(Math.min(max, value + 1));
-  };
+    return { byRegion, otherHomes };
+  }, [homes]);
 
   const getCategoryBadgeColor = (categoryName: string | null | undefined) => {
     const category = categoryName?.toUpperCase() || '';
@@ -334,23 +998,278 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   };
 
   const handleOpenHome = (homeId: string) => {
-    if (!canOpenDetail) return;
-    navigation.navigate('HomeDetail', { homeId });
+    const params = { homeId };
+
+    if (navigateToRoute('HomeDetail', params)) {
+      return;
+    }
+
+    if (navigateToNestedRoute('Propiedades', 'HomeDetail', params)) {
+      return;
+    }
+
+    if (navigateToNestedRoute('Buscar', 'HomeDetail', params)) {
+      return;
+    }
+
+    if (navigateToNestedRoute('Favoritos', 'HomeDetail', params)) {
+      return;
+    }
+
+    Alert.alert(
+      'No se pudo abrir la propiedad',
+      'No encontramos una ruta de detalle disponible en esta sección.'
+    );
   };
 
-  const renderHomeCard = (home: Home) => {
+  const handleSearchMapMarkerPress = (homeId: string) => {
+    setSelectedMapPreviewHomeId(homeId);
+  };
+
+  const handleSearchMapPress = () => {
+    setSelectedMapPreviewHomeId(null);
+  };
+
+  const normalizeExternalUrl = (rawUrl: string): string | null => {
+    const trimmed = rawUrl?.trim().replace(/^['\"]|['\"]$/g, '');
+    if (!trimmed) return null;
+
+    const hasScheme = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(trimmed);
+    const withScheme = hasScheme ? trimmed : `https://${trimmed}`;
+
+    try {
+      return encodeURI(withScheme);
+    } catch {
+      return withScheme;
+    }
+  };
+
+  const handleOpenBannerUrl = async (rawUrl: string) => {
+    const normalizedUrl = normalizeExternalUrl(rawUrl);
+    if (!normalizedUrl) return;
+
+    try {
+      const canOpen = await Linking.canOpenURL(normalizedUrl);
+      if (!canOpen) {
+        console.warn('URL no soportada para banner:', normalizedUrl);
+        return;
+      }
+
+      await Linking.openURL(normalizedUrl);
+    } catch (error) {
+      console.warn('Error abriendo URL de banner:', error);
+    }
+  };
+
+  const navigateToRoute = (routeName: string, params?: Record<string, unknown>) => {
+    let currentNavigation = navigation;
+
+    while (currentNavigation) {
+      const routeNames = currentNavigation.getState?.()?.routeNames ?? [];
+      if (routeNames.includes(routeName)) {
+        currentNavigation.navigate(routeName, params);
+        return true;
+      }
+
+      currentNavigation = currentNavigation.getParent?.();
+    }
+
+    return false;
+  };
+
+  const navigateToNestedRoute = (
+    parentRouteName: string,
+    nestedRouteName: string,
+    params?: Record<string, unknown>
+  ) => {
+    let currentNavigation = navigation;
+
+    while (currentNavigation) {
+      const routeNames = currentNavigation.getState?.()?.routeNames ?? [];
+      if (routeNames.includes(parentRouteName)) {
+        currentNavigation.navigate(parentRouteName, {
+          screen: nestedRouteName,
+          params,
+        });
+        return true;
+      }
+
+      currentNavigation = currentNavigation.getParent?.();
+    }
+
+    return false;
+  };
+
+  const handleLanguagePress = () => {
+    Alert.alert('Idioma', 'El selector de idioma se homologará con la versión web en un siguiente paso.');
+  };
+
+  const handleOpenUserMenu = () => {
+    navigateToRoute('Perfil');
+  };
+
+  const handleOpenSearchModal = () => {
+    openSearchModalFromCurrentFilters();
+  };
+
+  const handleCloseSearchModal = () => {
+    setSearchStep(1);
+    setSearchModalVisible(false);
+  };
+
+  const handleSelectStateFilter = (stateCode: string) => {
+    setDraftStateFilter(stateCode);
+    setDraftNearMeEnabled(false);
+  };
+
+  const clearSearchFilters = () => {
+    setSelectedMapPreviewHomeId(null);
+    setSelectedStateFilter(null);
+    setNearMeEnabled(false);
+    setSelectedStartDate(null);
+    setSelectedEndDate(null);
+    setSelectedGuestsCount(1);
+    setSelectedRoomsCount(1);
+    setSelectedBathroomsCount(1);
+
+    setDraftStateFilter(null);
+    setDraftNearMeEnabled(false);
+    setDraftStartDate(null);
+    setDraftEndDate(null);
+    setDraftGuestsCount(1);
+    setDraftRoomsCount(1);
+    setDraftBathroomsCount(1);
+  };
+
+  const handleUseNearMe = async () => {
+    setIsLocatingUser(true);
+
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permiso requerido',
+          'Activa el permiso de ubicación para usar la búsqueda cerca de ti.'
+        );
+        return;
+      }
+
+      const currentPosition = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      const coordinates = {
+        latitude: currentPosition.coords.latitude,
+        longitude: currentPosition.coords.longitude,
+      };
+
+      setUserLocation(coordinates);
+      setDraftNearMeEnabled(true);
+      setDraftStateFilter(null);
+    } catch (error) {
+      console.warn('No se pudo obtener ubicación actual:', error);
+      Alert.alert(
+        'No pudimos obtener tu ubicación',
+        'Inténtalo de nuevo en unos segundos.'
+      );
+    } finally {
+      setIsLocatingUser(false);
+    }
+  };
+
+  const handleGoToStep2 = () => {
+    if (!canContinueFromStep1) {
+      Alert.alert('Selecciona una ubicación', 'Debes elegir un estado o usar Cerca de mí.');
+      return;
+    }
+
+    setSearchStep(2);
+  };
+
+  const handleGoToStep3 = () => {
+    if (!canContinueFromStep2) {
+      Alert.alert(
+        'Selecciona fechas',
+        'Debes escoger fecha de entrada y salida para continuar.'
+      );
+      return;
+    }
+
+    setSearchStep(3);
+  };
+
+  const handleApplySearch = () => {
+    if (!canContinueFromStep1) {
+      Alert.alert('Selecciona una ubicación', 'Debes elegir un estado o usar Cerca de mí.');
+      setSearchStep(1);
+      return;
+    }
+
+    if (!canContinueFromStep2) {
+      Alert.alert(
+        'Selecciona fechas',
+        'Debes escoger fecha de entrada y salida para completar la búsqueda.'
+      );
+      setSearchStep(2);
+      return;
+    }
+
+    setSelectedStateFilter(draftStateFilter);
+    setNearMeEnabled(draftNearMeEnabled);
+    setSelectedStartDate(draftStartDate);
+    setSelectedEndDate(draftEndDate);
+    setSelectedGuestsCount(draftGuestsCount);
+    setSelectedRoomsCount(draftRoomsCount);
+    setSelectedBathroomsCount(draftBathroomsCount);
+    setSelectedMapPreviewHomeId(null);
+
+    setSearchStep(1);
+    setSearchModalVisible(false);
+  };
+
+  const changeDraftCounter = (
+    type: 'guests' | 'rooms' | 'bathrooms',
+    operation: 'inc' | 'dec'
+  ) => {
+    const delta = operation === 'inc' ? 1 : -1;
+
+    if (type === 'guests') {
+      setDraftGuestsCount((prev) => Math.max(1, prev + delta));
+      return;
+    }
+
+    if (type === 'rooms') {
+      setDraftRoomsCount((prev) => Math.max(1, prev + delta));
+      return;
+    }
+
+    setDraftBathroomsCount((prev) => Math.max(1, prev + delta));
+  };
+
+  const renderHomeCard = (home: Home, layout: 'vertical' | 'horizontal' = 'vertical') => {
+    const isHorizontal = layout === 'horizontal';
     const imageUrl = getPublicImageUrl(home.photo);
     const hasError = imageErrors[home.id] || false;
+    const primaryCategoryName = getPrimaryCategoryName(home.categoryName);
 
     return (
       <TouchableOpacity
         key={home.id}
-        style={styles.homeCard}
+        style={[
+          styles.homeCard,
+          isHorizontal ? styles.homeCardHorizontal : styles.homeCardVertical,
+        ]}
         activeOpacity={0.92}
         onPress={() => handleOpenHome(home.id)}
         disabled={!canOpenDetail}
       >
-        <View style={styles.imageContainer}>
+        <View
+          style={[
+            styles.imageContainer,
+            isHorizontal ? styles.imageContainerHorizontal : styles.imageContainerVertical,
+          ]}
+        >
           {imageUrl && !hasError ? (
             <Image
               source={{ uri: imageUrl }}
@@ -369,14 +1288,14 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
             </View>
           )}
 
-          {home.categoryName && (
+          {primaryCategoryName && (
             <View
               style={[
                 styles.categoryBadge,
-                { backgroundColor: getCategoryBadgeColor(home.categoryName) },
+                { backgroundColor: getCategoryBadgeColor(primaryCategoryName) },
               ]}
             >
-              <Text style={styles.categoryText}>{home.categoryName.toUpperCase()}</Text>
+              <Text style={styles.categoryText}>{primaryCategoryName.toUpperCase()}</Text>
             </View>
           )}
 
@@ -391,7 +1310,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
           </Text>
 
           <Text style={styles.locationText} numberOfLines={1}>
-            {home.country || 'Sin país'}
+            {getStateLabel(home.country) || 'Sin estado'}
             {home.municipality ? `, ${home.municipality}` : ''}
           </Text>
 
@@ -416,377 +1335,1185 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     );
   };
 
-  const renderCounterRow = (
-    label: string,
-    value: number,
-    onMinus: () => void,
-    onPlus: () => void
-  ) => {
+  const renderMiddleBanner = (banner: (typeof medio1Banners)[number] | null) => {
+    if (!banner) return null;
+
+    const hasUrl = !!banner.url?.trim();
+    const aspectRatio = middleBannerAspectRatios[banner.id] || 5.2;
+
     return (
-      <View style={styles.counterRow}>
-        <Text style={styles.counterLabel}>{label}</Text>
+      <TouchableOpacity
+        key={banner.id}
+        style={styles.middleBannerTouchable}
+        activeOpacity={0.9}
+        onPress={() => {
+          if (hasUrl) {
+            handleOpenBannerUrl(banner.url);
+          }
+        }}
+        disabled={!hasUrl}
+      >
+        <Image
+          source={{ uri: banner.imageUrl }}
+          style={[styles.middleBannerImage, { aspectRatio }]}
+          resizeMode="contain"
+        />
+      </TouchableOpacity>
+    );
+  };
 
-        <View style={styles.counterActions}>
-          <TouchableOpacity style={styles.counterButton} onPress={onMinus}>
-            <Feather name="minus" size={16} color="#334155" />
-          </TouchableOpacity>
+  const renderRegionSection = (title: string, regionHomes: Home[]) => {
+    if (regionHomes.length === 0) return null;
 
-          <Text style={styles.counterValue}>{value}</Text>
+    return (
+      <View key={title} style={styles.regionSection}>
+        <View style={styles.regionHeader}>
+          <Text style={styles.regionTitle}>{title}</Text>
+          <Feather name="chevron-right" size={24} color="#0f172a" />
+        </View>
 
-          <TouchableOpacity style={styles.counterButton} onPress={onPlus}>
-            <Feather name="plus" size={16} color="#334155" />
-          </TouchableOpacity>
+        <View style={styles.regionListWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.regionListContent}
+          >
+            {regionHomes.map((home) => renderHomeCard(home, 'horizontal'))}
+          </ScrollView>
+
+          <View pointerEvents="none" style={styles.regionListArrowHint}>
+            <Feather name="chevron-right" size={18} color="#475569" />
+          </View>
         </View>
       </View>
     );
   };
 
-  const renderSearchStepContent = () => {
-    if (searchStep === 0) {
-      return (
-        <View>
-          <Text style={styles.stepTitle}>¿Dónde?</Text>
+  const emptyHomesMessage = hasActiveSearch
+    ? 'No encontramos alojamientos para esta selección'
+    : 'No hay propiedades disponibles';
 
-          <View style={styles.locationInputWrapper}>
-            <Feather name="search" size={16} color="#94a3b8" />
-            <TextInput
-              style={styles.locationInput}
-              placeholder="Busca destino"
-              placeholderTextColor="#94a3b8"
-              value={locationQuery}
-              onChangeText={setLocationQuery}
-            />
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.content}>
+          <View style={styles.topBar}>
+            <View style={styles.brandSection}>
+              <Image
+                source={require('../assets/z.webp')}
+                style={styles.brandIcon}
+                resizeMode="contain"
+              />
+              <Text style={styles.greetingText} numberOfLines={1}>
+                Hola, {displayName}
+              </Text>
+            </View>
+
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.languageButton}
+                activeOpacity={0.88}
+                onPress={handleLanguagePress}
+              >
+                <Feather name="globe" size={18} color="#111827" />
+                <Text style={styles.languageButtonText}>ES</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.userButton}
+                activeOpacity={0.88}
+                onPress={handleOpenUserMenu}
+              >
+                {currentUser?.profileImage ? (
+                  <Image source={{ uri: currentUser.profileImage }} style={styles.userAvatarImage} />
+                ) : (
+                  <Feather name="user" size={20} color="#475569" />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <ScrollView style={styles.locationList} keyboardShouldPersistTaps="handled">
-            {filteredLocationOptions.map((location) => {
-              const isSelected = searchLocation === location;
-              return (
-                <TouchableOpacity
-                  key={location}
-                  style={[styles.locationItem, isSelected && styles.locationItemSelected]}
-                  onPress={() => setSearchLocation(location)}
-                >
-                  <Text style={[styles.locationItemText, isSelected && styles.locationItemTextSelected]}>
-                    {location}
-                  </Text>
-                  {isSelected && <Feather name="check" size={16} color="#ea580c" />}
-                </TouchableOpacity>
-              );
-            })}
-
-            {filteredLocationOptions.length === 0 && (
-              <Text style={styles.emptyLocationsText}>No hay ubicaciones para mostrar</Text>
-            )}
-          </ScrollView>
-        </View>
-      );
-    }
-
-    if (searchStep === 1) {
-      return (
-        <View>
-          <Text style={styles.stepTitle}>¿Cuándo?</Text>
-
-          <View style={styles.quickRangeRow}>
-            <TouchableOpacity
-              style={styles.quickRangeChip}
-              onPress={() => applyQuickRange('today')}
-            >
-              <Text style={styles.quickRangeTitle}>Hoy</Text>
-              <Text style={styles.quickRangeSubtitle}>{formatDate(new Date())}</Text>
-            </TouchableOpacity>
+          <View style={styles.searchBox}>
+            <Feather name="search" size={20} color="#64748b" />
 
             <TouchableOpacity
-              style={styles.quickRangeChip}
-              onPress={() => applyQuickRange('tomorrow')}
+              style={styles.searchInputButton}
+              activeOpacity={0.82}
+              onPress={handleOpenSearchModal}
             >
-              <Text style={styles.quickRangeTitle}>Mañana</Text>
-              <Text style={styles.quickRangeSubtitle}>
-                {formatDate(new Date(Date.now() + 24 * 60 * 60 * 1000))}
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.searchInputText,
+                  !hasActiveSearch && styles.searchInputPlaceholder,
+                ]}
+              >
+                {searchTriggerLabel}
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.quickRangeChip, styles.quickRangeChipWide]}
-              onPress={() => applyQuickRange('weekend')}
-            >
-              <Text style={styles.quickRangeTitle}>Este fin de semana</Text>
-            </TouchableOpacity>
+            {hasActiveSearch ? (
+              <TouchableOpacity
+                style={styles.searchResetButton}
+                activeOpacity={0.8}
+                onPress={clearSearchFilters}
+              >
+                <Feather name="x-circle" size={20} color="#94a3b8" />
+              </TouchableOpacity>
+            ) : (
+              <Feather name="chevron-right" size={18} color="#94a3b8" />
+            )}
           </View>
-
-          <View style={styles.dateSection}>
-            <Text style={styles.dateSectionTitle}>Entrada</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {dateOptions.map((dateOption) => {
-                const selected = checkInDate?.toDateString() === dateOption.toDateString();
-
-                return (
-                  <TouchableOpacity
-                    key={`in-${dateOption.toISOString()}`}
-                    style={[styles.dateChip, selected && styles.dateChipSelected]}
-                    onPress={() => selectCheckInDate(dateOption)}
-                  >
-                    <Text style={[styles.dateChipText, selected && styles.dateChipTextSelected]}>
-                      {formatDate(dateOption)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-
-          <View style={styles.dateSection}>
-            <Text style={styles.dateSectionTitle}>Salida</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {checkoutOptions.map((dateOption) => {
-                const selected = checkOutDate?.toDateString() === dateOption.toDateString();
-
-                return (
-                  <TouchableOpacity
-                    key={`out-${dateOption.toISOString()}`}
-                    style={[styles.dateChip, selected && styles.dateChipSelected]}
-                    onPress={() => setCheckOutDate(dateOption)}
-                  >
-                    <Text style={[styles.dateChipText, selected && styles.dateChipTextSelected]}>
-                      {formatDate(dateOption)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </View>
-
-          <View style={styles.summaryCard}>
-            <Text style={styles.summaryLabel}>Seleccionado</Text>
-            <Text style={styles.summaryValue}>
-              {formatDate(checkInDate)} - {formatDate(checkOutDate)}
-            </Text>
-          </View>
-        </View>
-      );
-    }
-
-    return (
-      <View>
-        <Text style={styles.stepTitle}>¿Quién?</Text>
-
-        <View style={styles.whoCard}>
-          {renderCounterRow(
-            'Personas',
-            guests,
-            () => adjustCounter(guests, setGuests, 'minus', 1, 20),
-            () => adjustCounter(guests, setGuests, 'plus', 1, 20)
-          )}
-
-          {renderCounterRow(
-            'Habitaciones',
-            bedrooms,
-            () => adjustCounter(bedrooms, setBedrooms, 'minus', 0, 20),
-            () => adjustCounter(bedrooms, setBedrooms, 'plus', 0, 20)
-          )}
-
-          {renderCounterRow(
-            'Baños',
-            bathrooms,
-            () => adjustCounter(bathrooms, setBathrooms, 'minus', 0, 20),
-            () => adjustCounter(bathrooms, setBathrooms, 'plus', 0, 20)
-          )}
-        </View>
-      </View>
-    );
-  };
-
-  const hasSearchValues =
-    !!searchLocation || !!checkInDate || !!checkOutDate || guests > 1 || bedrooms > 0 || bathrooms > 0;
-
-  const searchTriggerText = hasSearchValues
-    ? `${searchLocation || 'Destino'} · ${formatDate(checkInDate)} - ${formatDate(checkOutDate)}`
-    : 'Empieza tu búsqueda';
-
-  return (
-    <>
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <View style={styles.logoContainer}>
-            <Image
-              source={require('../assets/zercalogo.webp')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
-          </View>
-        </View>
-        <View style={styles.content}>
-          <Text style={styles.title}>Bienvenido a Zerkka</Text>
-          <Text style={styles.subtitle}>Descubre espacios únicos para hospedarte</Text>
-
-          <TouchableOpacity
-            style={styles.searchPlaceholder}
-            activeOpacity={0.9}
-            onPress={openSearchFlow}
-          >
-            <Feather name="search" size={18} color="#334155" />
-            <Text style={[styles.searchPlaceholderText, hasSearchValues && styles.searchPlaceholderTextFilled]}>
-              {searchTriggerText}
-            </Text>
-          </TouchableOpacity>
 
           <BannerCarousel />
 
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.categoryFilter}
+            contentContainerStyle={styles.categoryFilterContent}
+          >
+            <TouchableOpacity
+              style={styles.categoryChip}
+              onPress={() => setSelectedCategory(null)}
+            >
+              <Feather
+                name="grid"
+                size={22}
+                color={selectedCategory === null ? '#ea580c' : '#64748b'}
+              />
+              <Text
+                style={[
+                  styles.categoryChipLabel,
+                  selectedCategory === null && styles.categoryChipLabelActive,
+                ]}
+              >
+                Todos
+              </Text>
+            </TouchableOpacity>
+
+            {categories.map((cat) => {
+              const isSelected = selectedCategory === cat.name;
+              const iconName = resolveCategoryIconName(cat.icon);
+
+              return (
+                <TouchableOpacity
+                  key={String(cat.id)}
+                  style={styles.categoryChip}
+                  onPress={() => setSelectedCategory(cat.name)}
+                >
+                  <MaterialIcons
+                    name={iconName as any}
+                    size={22}
+                    color={isSelected ? '#ea580c' : '#64748b'}
+                  />
+                  <Text
+                    style={[
+                      styles.categoryChipLabel,
+                      isSelected && styles.categoryChipLabelActive,
+                    ]}
+                  >
+                    {cat.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>
-              {hasSearchValues ? `Resultados (${filteredHomes.length})` : 'Alojamientos destacados'}
+              {hasActiveSearch ? 'Resultados de búsqueda' : 'Alojamientos por región'}
             </Text>
+            {hasActiveSearch ? (
+              <Text style={styles.sectionSubtitle}>
+                {filteredHomes.length} {filteredHomes.length === 1 ? 'resultado' : 'resultados'}
+              </Text>
+            ) : null}
           </View>
 
-          {loadingAvailability && checkInDate && checkOutDate && (
-            <Text style={styles.filterInfoText}>Validando disponibilidad...</Text>
-          )}
+          {homesLoadError ? (
+            <View style={styles.homesErrorBox}>
+              <Feather name="alert-triangle" size={18} color="#b45309" />
+              <View style={styles.homesErrorContent}>
+                <Text style={styles.homesErrorTitle}>Error de carga de propiedades</Text>
+                <Text style={styles.homesErrorText}>{homesLoadError}</Text>
+              </View>
+            </View>
+          ) : null}
 
           {loadingHomes ? (
             <View style={styles.loadingHomesContainer}>
               <ActivityIndicator size="large" color="#ea580c" />
             </View>
-          ) : filteredHomes.length === 0 ? (
+          ) : hasActiveSearch ? (
+            filteredHomes.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Feather name="search" size={40} color="#cbd5e1" />
+                <Text style={styles.emptyText}>{emptyHomesMessage}</Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.searchResultsMapContainer}>
+                  <OsmLeafletMap
+                    style={styles.searchResultsMap}
+                    center={{
+                      latitude: searchResultsMapRegion.latitude,
+                      longitude: searchResultsMapRegion.longitude,
+                    }}
+                    zoom={searchResultsMapZoom}
+                    markers={searchResultsMapMarkers}
+                    onMarkerPress={handleSearchMapMarkerPress}
+                    onMapPress={handleSearchMapPress}
+                  />
+
+                  {selectedMapPreviewHome ? (
+                    <TouchableOpacity
+                      style={styles.searchResultsPreviewCard}
+                      activeOpacity={0.92}
+                      onPress={() => handleOpenHome(selectedMapPreviewHome.id)}
+                    >
+                      {getPublicImageUrl(selectedMapPreviewHome.photo) ? (
+                        <Image
+                          source={{ uri: getPublicImageUrl(selectedMapPreviewHome.photo) || undefined }}
+                          style={styles.searchResultsPreviewImage}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.searchResultsPreviewImage,
+                            styles.searchResultsPreviewImagePlaceholder,
+                          ]}
+                        >
+                          <Feather name="home" size={18} color="#94a3b8" />
+                        </View>
+                      )}
+
+                      <View style={styles.searchResultsPreviewBody}>
+                        <Text style={styles.searchResultsPreviewTitle} numberOfLines={1}>
+                          {selectedMapPreviewHome.title || 'Sin titulo'}
+                        </Text>
+                        <Text style={styles.searchResultsPreviewLocation} numberOfLines={1}>
+                          {getStateLabel(selectedMapPreviewHome.country) || 'Sin estado'}
+                          {selectedMapPreviewHome.municipality
+                            ? `, ${selectedMapPreviewHome.municipality}`
+                            : ''}
+                        </Text>
+                        <Text style={styles.searchResultsPreviewPrice}>
+                          ${Math.round(Number(selectedMapPreviewHome.price || 0))} / noche
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                {filteredHomes.map((home) => renderHomeCard(home, 'vertical'))}
+              </>
+            )
+          ) : homes.length === 0 ? (
             <View style={styles.emptyState}>
               <Feather name="home" size={40} color="#cbd5e1" />
-              <Text style={styles.emptyText}>
-                {hasSearchValues
-                  ? 'No hay propiedades que coincidan con tu búsqueda'
-                  : 'No hay propiedades disponibles'}
-              </Text>
+              <Text style={styles.emptyText}>{emptyHomesMessage}</Text>
             </View>
           ) : (
-            filteredHomes.map((home) => renderHomeCard(home))
+            <>
+              {renderRegionSection('Región Centro', homesByRegion.byRegion.centro)}
+              {renderMiddleBanner(medio1Banners[0] ?? null)}
+
+              {renderRegionSection('Región Oriente', homesByRegion.byRegion.oriente)}
+              {renderMiddleBanner(medio2Banners[0] ?? null)}
+
+              {renderRegionSection('Región Occidente', homesByRegion.byRegion.occidente)}
+              {renderRegionSection('Otras Regiones', homesByRegion.otherHomes)}
+            </>
           )}
         </View>
       </ScrollView>
 
       <Modal
-        visible={showSearchModal}
+        visible={searchModalVisible}
+        transparent
         animationType="slide"
-        onRequestClose={closeSearchFlow}
+        onRequestClose={handleCloseSearchModal}
       >
-        <View style={styles.searchFlowContainer}>
-          <View style={styles.searchFlowHeader}>
-            <TouchableOpacity onPress={closeSearchFlow}>
-              <Feather name="x" size={24} color="#1e293b" />
-            </TouchableOpacity>
-            <Text style={styles.searchFlowTitle}>Empieza tu búsqueda</Text>
-            {hasSearchValues ? (
-              <TouchableOpacity style={styles.headerClearButton} onPress={clearSearchFilters}>
-                <Text style={styles.headerClearText}>Limpiar</Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.headerSpacer} />
-            )}
-          </View>
-
-          <View style={styles.stepTabsRow}>
-            {STEP_LABELS.map((label, index) => {
-              const isActive = searchStep === index;
-              return (
-                <TouchableOpacity
-                  key={label}
-                  style={[styles.stepTab, isActive && styles.stepTabActive]}
-                  onPress={() => setSearchStep(index as SearchStep)}
-                >
-                  <Text style={[styles.stepTabText, isActive && styles.stepTabTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <ScrollView
-            style={styles.stepContent}
-            contentContainerStyle={styles.stepContentContainer}
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderSearchStepContent()}
-          </ScrollView>
-
-          <View style={styles.searchFlowFooter}>
-            <View style={styles.footerButtonsRow}>
-              <TouchableOpacity style={styles.secondaryButton} onPress={goBackStep}>
-                <Text style={styles.secondaryButtonText}>{searchStep === 0 ? 'Cerrar' : 'Atrás'}</Text>
-              </TouchableOpacity>
+        <View style={styles.searchModalOverlay}>
+          <View style={styles.searchModalCard}>
+            <View style={styles.searchModalHeader}>
+              <View style={styles.searchModalHeaderTextWrap}>
+                <Text style={styles.searchModalTitle}>
+                  {searchStep === 1
+                    ? 'Selecciona un estado'
+                    : searchStep === 2
+                      ? 'Selecciona fechas'
+                      : 'Define tu capacidad'}
+                </Text>
+                <Text style={styles.searchModalSubtitle}>
+                  {searchStep === 1
+                    ? 'Por favor selecciona un estado de Venezuela que desees visitar'
+                    : searchStep === 2
+                      ? 'Elige fecha de entrada y fecha de salida para tu viaje'
+                      : 'Indica huespedes, habitaciones y banos para filtrar resultados'}
+                </Text>
+                <Text style={styles.searchModalStep}>Paso {searchStep} de 3</Text>
+              </View>
 
               <TouchableOpacity
-                style={[
-                  styles.primaryButton,
-                  isPrimaryButtonDisabled && styles.primaryButtonDisabled,
-                ]}
-                onPress={goNextStep}
-                disabled={isPrimaryButtonDisabled}
+                style={styles.searchModalCloseButton}
+                activeOpacity={0.85}
+                onPress={handleCloseSearchModal}
               >
-                <Text style={styles.primaryButtonText}>
-                  {searchStep === 2 ? 'Buscar' : 'Siguiente'}
-                </Text>
+                <Feather name="x" size={20} color="#64748b" />
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity style={styles.clearFiltersButton} onPress={clearSearchFilters}>
-              <Text style={styles.clearFiltersText}>Limpiar filtros</Text>
-            </TouchableOpacity>
+            {searchStep === 1 ? (
+              <>
+                <View style={styles.searchModalSelectorBox}>
+                  <Text style={styles.searchModalSelectorText}>
+                    {draftStateFilter
+                      ? getStateLabel(draftStateFilter)
+                      : draftNearMeEnabled
+                        ? 'Cerca de mi'
+                        : 'Selecciona un estado'}
+                  </Text>
+                  <Feather name="chevron-down" size={18} color="#94a3b8" />
+                </View>
+
+                <TouchableOpacity
+                  style={[
+                    styles.searchModalNearMeButton,
+                    draftNearMeEnabled && styles.searchModalNearMeButtonActive,
+                  ]}
+                  activeOpacity={0.86}
+                  onPress={handleUseNearMe}
+                  disabled={isLocatingUser}
+                >
+                  {isLocatingUser ? (
+                    <ActivityIndicator size="small" color="#ea580c" />
+                  ) : (
+                    <Feather name="navigation" size={17} color="#ea580c" />
+                  )}
+                  <Text style={styles.searchModalNearMeLabel}>Cerca de mi</Text>
+                </TouchableOpacity>
+
+                <Text style={styles.searchModalSectionTitle}>Estados con alojamientos</Text>
+
+                <ScrollView
+                  style={styles.searchModalStateList}
+                  contentContainerStyle={styles.searchModalStateListContent}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {statesWithHomes.length === 0 ? (
+                    <Text style={styles.searchModalEmptyStatesText}>
+                      Aun no hay estados con alojamientos disponibles.
+                    </Text>
+                  ) : (
+                    statesWithHomes.map((state) => {
+                      const isSelected = !draftNearMeEnabled && draftStateFilter === state.code;
+
+                      return (
+                        <TouchableOpacity
+                          key={state.code}
+                          style={[
+                            styles.searchModalStateItem,
+                            isSelected && styles.searchModalStateItemActive,
+                          ]}
+                          activeOpacity={0.86}
+                          onPress={() => handleSelectStateFilter(state.code)}
+                        >
+                          <Text
+                            style={[
+                              styles.searchModalStateItemLabel,
+                              isSelected && styles.searchModalStateItemLabelActive,
+                            ]}
+                          >
+                            {state.label}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.searchModalStateItemCount,
+                              isSelected && styles.searchModalStateItemCountActive,
+                            ]}
+                          >
+                            {state.count}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
+
+                <Text style={styles.searchModalHintText}>
+                  El mapa con pines se mostrara en los resultados al finalizar la busqueda.
+                </Text>
+
+                <View style={styles.searchModalFooterRight}>
+                  <TouchableOpacity
+                    style={[
+                      styles.searchModalPrimaryButton,
+                      !canContinueFromStep1 && styles.searchModalPrimaryButtonDisabled,
+                    ]}
+                    onPress={handleGoToStep2}
+                    disabled={!canContinueFromStep1}
+                  >
+                    <Text style={styles.searchModalPrimaryButtonText}>Siguiente</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
+
+            {searchStep === 2 ? (
+              <>
+                <View style={styles.searchModalDateSummaryRow}>
+                  <View style={styles.searchModalDateSummaryBox}>
+                    <Text style={styles.searchModalDateSummaryLabel}>Entrada</Text>
+                    <Text style={styles.searchModalDateSummaryValue}>
+                      {formatSearchDate(draftStartDate)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.searchModalDateSummaryBox}>
+                    <Text style={styles.searchModalDateSummaryLabel}>Salida</Text>
+                    <Text style={styles.searchModalDateSummaryValue}>
+                      {formatSearchDate(draftEndDate)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.searchModalCalendarCard}>
+                  <View style={styles.searchModalCalendarHeader}>
+                    <TouchableOpacity
+                      style={styles.searchModalCalendarArrow}
+                      onPress={() =>
+                        setCalendarMonth(
+                          new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1)
+                        )
+                      }
+                    >
+                      <Feather name="chevron-left" size={18} color="#1e293b" />
+                    </TouchableOpacity>
+
+                    <Text style={styles.searchModalCalendarMonthText}>
+                      {MONTH_NAMES[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}
+                    </Text>
+
+                    <TouchableOpacity
+                      style={styles.searchModalCalendarArrow}
+                      onPress={() =>
+                        setCalendarMonth(
+                          new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1)
+                        )
+                      }
+                    >
+                      <Feather name="chevron-right" size={18} color="#1e293b" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.searchModalWeekRow}>
+                    {WEEK_DAYS.map((dayName) => (
+                      <Text key={dayName} style={styles.searchModalWeekText}>
+                        {dayName}
+                      </Text>
+                    ))}
+                  </View>
+
+                  <View style={styles.searchModalCalendarGrid}>
+                    {calendarDays.map((day, index) => {
+                      if (!day) {
+                        return <View key={`day-empty-${index}`} style={styles.searchModalCalendarDayCell} />;
+                      }
+
+                      const dayKey = formatDateKey(day);
+                      const isSelectedStart =
+                        !!draftStartDate && formatDateKey(draftStartDate) === dayKey;
+                      const isSelectedEnd =
+                        !!draftEndDate && formatDateKey(draftEndDate) === dayKey;
+                      const isSelectedRange = isInDraftRange(day);
+                      const isPast = isDatePast(day);
+
+                      return (
+                        <TouchableOpacity
+                          key={dayKey}
+                          style={[
+                            styles.searchModalCalendarDayCell,
+                            isSelectedRange && styles.searchModalCalendarDayInRange,
+                            (isSelectedStart || isSelectedEnd) &&
+                              styles.searchModalCalendarDayEdge,
+                          ]}
+                          onPress={() => onSelectDraftDate(day)}
+                          disabled={isPast}
+                        >
+                          <Text
+                            style={[
+                              styles.searchModalCalendarDayText,
+                              isPast && styles.searchModalCalendarDayTextDisabled,
+                              (isSelectedStart || isSelectedEnd) &&
+                                styles.searchModalCalendarDayTextEdge,
+                            ]}
+                          >
+                            {day.getDate()}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <Text style={styles.searchModalNightsText}>
+                  {selectedNights > 0
+                    ? `${selectedNights} ${selectedNights === 1 ? 'noche' : 'noches'} seleccionadas`
+                    : 'Selecciona entrada y salida'}
+                </Text>
+
+                <View style={styles.searchModalFooterBetween}>
+                  <TouchableOpacity
+                    style={styles.searchModalSecondaryButton}
+                    onPress={() => setSearchStep(1)}
+                  >
+                    <Text style={styles.searchModalSecondaryButtonText}>Atras</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.searchModalPrimaryButton,
+                      !canContinueFromStep2 && styles.searchModalPrimaryButtonDisabled,
+                    ]}
+                    onPress={handleGoToStep3}
+                    disabled={!canContinueFromStep2}
+                  >
+                    <Text style={styles.searchModalPrimaryButtonText}>Siguiente</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
+
+            {searchStep === 3 ? (
+              <>
+                <View style={styles.searchModalCapacityCard}>
+                  <View style={styles.searchModalCapacityRow}>
+                    <View>
+                      <Text style={styles.searchModalCapacityTitle}>Huespedes</Text>
+                      <Text style={styles.searchModalCapacityHint}>Cuantas personas viajan</Text>
+                    </View>
+
+                    <View style={styles.searchModalCounterControl}>
+                      <TouchableOpacity
+                        style={styles.searchModalCounterButton}
+                        onPress={() => changeDraftCounter('guests', 'dec')}
+                      >
+                        <Feather name="minus" size={18} color="#1e293b" />
+                      </TouchableOpacity>
+                      <Text style={styles.searchModalCounterValue}>{draftGuestsCount}</Text>
+                      <TouchableOpacity
+                        style={styles.searchModalCounterButton}
+                        onPress={() => changeDraftCounter('guests', 'inc')}
+                      >
+                        <Feather name="plus" size={18} color="#1e293b" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={styles.searchModalCapacityDivider} />
+
+                  <View style={styles.searchModalCapacityRow}>
+                    <View>
+                      <Text style={styles.searchModalCapacityTitle}>Habitaciones</Text>
+                      <Text style={styles.searchModalCapacityHint}>Cantidad minima requerida</Text>
+                    </View>
+
+                    <View style={styles.searchModalCounterControl}>
+                      <TouchableOpacity
+                        style={styles.searchModalCounterButton}
+                        onPress={() => changeDraftCounter('rooms', 'dec')}
+                      >
+                        <Feather name="minus" size={18} color="#1e293b" />
+                      </TouchableOpacity>
+                      <Text style={styles.searchModalCounterValue}>{draftRoomsCount}</Text>
+                      <TouchableOpacity
+                        style={styles.searchModalCounterButton}
+                        onPress={() => changeDraftCounter('rooms', 'inc')}
+                      >
+                        <Feather name="plus" size={18} color="#1e293b" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  <View style={styles.searchModalCapacityDivider} />
+
+                  <View style={styles.searchModalCapacityRow}>
+                    <View>
+                      <Text style={styles.searchModalCapacityTitle}>Banos</Text>
+                      <Text style={styles.searchModalCapacityHint}>Cantidad minima requerida</Text>
+                    </View>
+
+                    <View style={styles.searchModalCounterControl}>
+                      <TouchableOpacity
+                        style={styles.searchModalCounterButton}
+                        onPress={() => changeDraftCounter('bathrooms', 'dec')}
+                      >
+                        <Feather name="minus" size={18} color="#1e293b" />
+                      </TouchableOpacity>
+                      <Text style={styles.searchModalCounterValue}>{draftBathroomsCount}</Text>
+                      <TouchableOpacity
+                        style={styles.searchModalCounterButton}
+                        onPress={() => changeDraftCounter('bathrooms', 'inc')}
+                      >
+                        <Feather name="plus" size={18} color="#1e293b" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.searchModalSummaryCard}>
+                  <Text style={styles.searchModalSummaryText}>
+                    {draftNearMeEnabled
+                      ? 'Cerca de mi'
+                      : draftStateFilter
+                        ? getStateLabel(draftStateFilter)
+                        : 'Sin estado'}{' '}
+                    · {formatSearchDate(draftStartDate)} - {formatSearchDate(draftEndDate)}
+                  </Text>
+                </View>
+
+                <View style={styles.searchModalFooterBetween}>
+                  <TouchableOpacity
+                    style={styles.searchModalSecondaryButton}
+                    onPress={() => setSearchStep(2)}
+                  >
+                    <Text style={styles.searchModalSecondaryButtonText}>Atras</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.searchModalPrimaryButton}
+                    onPress={handleApplySearch}
+                  >
+                    <Text style={styles.searchModalPrimaryButtonText}>Buscar</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
           </View>
         </View>
       </Modal>
-    </>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  header: {
-    paddingTop: 16,
-    paddingBottom: 16,
-    alignItems: 'center',
-  },
-  logoContainer: {
-    alignItems: 'center',
-  },
-  logo: {
-    width: 100,
-    height: 50,
-  },
-  content: {
-    paddingHorizontal: 14,
-    paddingTop: 16,
+  scrollContent: {
     paddingBottom: 24,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1E293B',
-    marginBottom: 4,
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
-  subtitle: {
-    fontSize: 15,
-    color: '#64748B',
-    marginBottom: 16,
-  },
-  searchPlaceholder: {
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+    gap: 12,
+  },
+  brandSection: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  brandIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    marginRight: 12,
+  },
+  greetingText: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  languageButton: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    marginBottom: 16,
+    borderColor: '#e2e8f0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  searchPlaceholderText: {
-    marginLeft: 10,
-    fontSize: 16,
-    color: '#64748b',
-    flex: 1,
-  },
-  searchPlaceholderTextFilled: {
+  languageButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
     color: '#0f172a',
+  },
+  userButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userAvatarImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 22,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: '#d7dee8',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 18,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  searchInputButton: {
+    flex: 1,
+    marginLeft: 12,
+    paddingVertical: 0,
+    minHeight: 24,
+    justifyContent: 'center',
+  },
+  searchInputText: {
+    fontSize: 16,
+    color: '#0f172a',
+  },
+  searchInputPlaceholder: {
+    color: '#64748b',
+  },
+  searchResetButton: {
+    marginLeft: 10,
+  },
+  categoryFilter: {
+    marginBottom: 12,
+  },
+  categoryFilterContent: {
+    alignItems: 'center',
+    paddingRight: 10,
+  },
+  categoryChip: {
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  categoryChipLabel: {
+    marginTop: 4,
+    fontSize: 13,
+    color: '#64748b',
+  },
+  categoryChipLabelActive: {
+    color: '#ea580c',
+    fontWeight: '600',
+  },
+  searchModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(2, 6, 23, 0.42)',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 20,
+  },
+  searchModalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    maxHeight: '94%',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  searchModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  searchModalHeaderTextWrap: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  searchModalTitle: {
+    fontSize: 32,
+    lineHeight: 36,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  searchModalSubtitle: {
+    fontSize: 20,
+    lineHeight: 28,
+    color: '#475569',
+  },
+  searchModalStep: {
+    marginTop: 8,
+    fontSize: 13,
+    color: '#94a3b8',
+    fontWeight: '600',
+  },
+  searchModalCloseButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchModalSelectorBox: {
+    height: 50,
+    borderWidth: 1,
+    borderColor: '#d9e2ec',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  searchModalSelectorText: {
+    fontSize: 16,
+    color: '#0f172a',
+    fontWeight: '500',
+  },
+  searchModalNearMeButton: {
+    borderWidth: 1,
+    borderColor: '#f6d7c4',
+    backgroundColor: '#fff7f2',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  searchModalNearMeButtonActive: {
+    backgroundColor: '#ffede1',
+    borderColor: '#f59e6e',
+  },
+  searchModalNearMeLabel: {
+    color: '#c2410c',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  searchModalSectionTitle: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '800',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  searchModalStateList: {
+    maxHeight: 180,
+    marginBottom: 12,
+  },
+  searchModalStateListContent: {
+    paddingBottom: 4,
+  },
+  searchModalEmptyStatesText: {
+    fontSize: 14,
+    color: '#64748b',
+    paddingVertical: 8,
+  },
+  searchModalStateItem: {
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 10,
+  },
+  searchModalStateItemActive: {
+    backgroundColor: '#f1f5f9',
+  },
+  searchModalStateItemLabel: {
+    fontSize: 17,
+    color: '#111827',
+  },
+  searchModalStateItemLabelActive: {
+    color: '#ea580c',
+    fontWeight: '700',
+  },
+  searchModalStateItemCount: {
+    minWidth: 24,
+    textAlign: 'right',
+    fontSize: 13,
+    color: '#64748b',
+  },
+  searchModalStateItemCountActive: {
+    color: '#c2410c',
+    fontWeight: '700',
+  },
+  searchModalHintText: {
+    marginTop: 8,
+    marginBottom: 4,
+    fontSize: 13,
+    color: '#64748b',
+  },
+  searchModalMapContainer: {
+    borderWidth: 1,
+    borderColor: '#d7dee8',
+    borderRadius: 14,
+    overflow: 'hidden',
+    height: 250,
+  },
+  searchModalMap: {
+    width: '100%',
+    height: '100%',
+  },
+  searchModalMapMarker: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: '#ea580c',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  searchModalMapMarkerText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  searchModalCurrentPositionMarker: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#2563eb',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+  searchModalFooterRight: {
+    marginTop: 12,
+    alignItems: 'flex-end',
+  },
+  searchModalFooterBetween: {
+    marginTop: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  searchModalPrimaryButton: {
+    minWidth: 120,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#f97316',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  searchModalPrimaryButtonDisabled: {
+    opacity: 0.45,
+  },
+  searchModalPrimaryButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  searchModalSecondaryButton: {
+    minWidth: 110,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  searchModalSecondaryButtonText: {
+    color: '#334155',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  searchModalDateSummaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  searchModalDateSummaryBox: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#ffffff',
+  },
+  searchModalDateSummaryLabel: {
+    fontSize: 12,
+    color: '#94a3b8',
+    marginBottom: 4,
+  },
+  searchModalDateSummaryValue: {
+    fontSize: 14,
+    color: '#0f172a',
+    fontWeight: '600',
+  },
+  searchModalCalendarCard: {
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    borderRadius: 12,
+    padding: 10,
+    backgroundColor: '#ffffff',
+  },
+  searchModalCalendarHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  searchModalCalendarArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchModalCalendarMonthText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  searchModalWeekRow: {
+    flexDirection: 'row',
+    marginBottom: 6,
+  },
+  searchModalWeekText: {
+    width: '14.28%',
+    textAlign: 'center',
+    fontSize: 12,
+    color: '#94a3b8',
+    fontWeight: '600',
+  },
+  searchModalCalendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  searchModalCalendarDayCell: {
+    width: '14.28%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+  },
+  searchModalCalendarDayInRange: {
+    backgroundColor: '#ffedd5',
+  },
+  searchModalCalendarDayEdge: {
+    backgroundColor: '#f97316',
+  },
+  searchModalCalendarDayText: {
+    fontSize: 13,
+    color: '#1e293b',
+    fontWeight: '500',
+  },
+  searchModalCalendarDayTextDisabled: {
+    color: '#cbd5e1',
+  },
+  searchModalCalendarDayTextEdge: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  searchModalNightsText: {
+    marginTop: 10,
+    fontSize: 13,
+    color: '#64748b',
+  },
+  searchModalCapacityCard: {
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#ffffff',
+  },
+  searchModalCapacityRow: {
+    minHeight: 70,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  searchModalCapacityDivider: {
+    borderTopWidth: 1,
+    borderTopColor: '#eef2f7',
+  },
+  searchModalCapacityTitle: {
+    fontSize: 16,
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  searchModalCapacityHint: {
+    marginTop: 2,
+    fontSize: 12,
+    color: '#64748b',
+  },
+  searchModalCounterControl: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  searchModalCounterButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+  },
+  searchModalCounterValue: {
+    minWidth: 26,
+    textAlign: 'center',
+    fontSize: 17,
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  searchModalSummaryCard: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#f8fafc',
+  },
+  searchModalSummaryText: {
+    fontSize: 13,
+    color: '#475569',
+    fontWeight: '500',
   },
   sectionHeader: {
     marginTop: 10,
@@ -797,27 +2524,192 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1e293b',
   },
-  filterInfoText: {
+  sectionSubtitle: {
     fontSize: 13,
     color: '#64748b',
+    marginTop: 4,
+  },
+  homesErrorBox: {
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#f5d19a',
+    backgroundColor: '#fff7ed',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  homesErrorContent: {
+    flex: 1,
+  },
+  homesErrorTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#9a3412',
+  },
+  homesErrorText: {
+    marginTop: 2,
+    fontSize: 12,
+    color: '#7c2d12',
+    lineHeight: 17,
+  },
+  regionSection: {
+    marginBottom: 20,
+  },
+  regionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 10,
+  },
+  regionTitle: {
+    fontSize: 20,
+    lineHeight: 28,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  regionListWrapper: {
+    position: 'relative',
+  },
+  regionListContent: {
+    paddingRight: 20,
+  },
+  regionListArrowHint: {
+    position: 'absolute',
+    right: 0,
+    top: '45%',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  middleBannerTouchable: {
+    width: '100%',
+    alignSelf: 'stretch',
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 24,
+  },
+  middleBannerImage: {
+    width: '100%',
   },
   loadingHomesContainer: {
     paddingVertical: 24,
     alignItems: 'center',
   },
+  searchResultsMapContainer: {
+    height: 260,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    marginBottom: 14,
+    backgroundColor: '#f8fafc',
+  },
+  searchResultsMap: {
+    width: '100%',
+    height: '100%',
+  },
+  searchResultsPreviewCard: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    backgroundColor: '#ffffff',
+    padding: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 5,
+  },
+  searchResultsPreviewImage: {
+    width: 78,
+    height: 62,
+    borderRadius: 10,
+    backgroundColor: '#e2e8f0',
+  },
+  searchResultsPreviewImagePlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchResultsPreviewBody: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  searchResultsPreviewTitle: {
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  searchResultsPreviewLocation: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  searchResultsPreviewPrice: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  searchResultsMarkerBubble: {
+    minWidth: 54,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#dbe4ee',
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  searchResultsMarkerText: {
+    color: '#111827',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   homeCard: {
     backgroundColor: '#ffffff',
-    marginBottom: 16,
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: '#e5e7eb',
   },
+  homeCardVertical: {
+    marginBottom: 16,
+  },
+  homeCardHorizontal: {
+    width: 280,
+    marginRight: 12,
+    marginBottom: 4,
+  },
   imageContainer: {
     position: 'relative',
     width: '100%',
+  },
+  imageContainerVertical: {
     height: 220,
+  },
+  imageContainerHorizontal: {
+    height: 170,
   },
   homeImage: {
     width: '100%',
@@ -916,303 +2808,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#94a3b8',
     marginTop: 10,
-  },
-  searchFlowContainer: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  searchFlowHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-    backgroundColor: '#ffffff',
-  },
-  searchFlowTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  headerSpacer: {
-    width: 24,
-    height: 24,
-  },
-  headerClearButton: {
-    minWidth: 56,
-    alignItems: 'flex-end',
-  },
-  headerClearText: {
-    fontSize: 14,
-    color: '#111827',
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  stepTabsRow: {
-    flexDirection: 'row',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 8,
-  },
-  stepTab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-  },
-  stepTabActive: {
-    borderBottomColor: '#0f172a',
-  },
-  stepTabText: {
-    fontSize: 15,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  stepTabTextActive: {
-    color: '#0f172a',
-    fontWeight: '700',
-  },
-  stepContent: {
-    flex: 1,
-  },
-  stepContentContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  stepTitle: {
-    fontSize: 38,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 16,
-  },
-  locationInputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  locationInput: {
-    flex: 1,
-    marginLeft: 8,
-    fontSize: 16,
-    color: '#0f172a',
-    paddingVertical: 0,
-  },
-  locationList: {
-    marginTop: 14,
-    maxHeight: 340,
-  },
-  locationItem: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    marginBottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  locationItemSelected: {
-    borderColor: '#fb923c',
-    backgroundColor: '#fff7ed',
-  },
-  locationItemText: {
-    fontSize: 16,
-    color: '#0f172a',
-    fontWeight: '500',
-    flex: 1,
-    marginRight: 8,
-  },
-  locationItemTextSelected: {
-    color: '#9a3412',
-    fontWeight: '700',
-  },
-  emptyLocationsText: {
-    textAlign: 'center',
-    color: '#94a3b8',
-    marginTop: 16,
-    fontSize: 14,
-  },
-  quickRangeRow: {
-    flexDirection: 'row',
-    marginBottom: 14,
-  },
-  quickRangeChip: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginRight: 10,
-    minWidth: 86,
-  },
-  quickRangeChipWide: {
-    minWidth: 150,
-    marginRight: 0,
-  },
-  quickRangeTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  quickRangeSubtitle: {
-    marginTop: 2,
-    fontSize: 12,
-    color: '#6b7280',
-  },
-  dateSection: {
-    marginTop: 8,
-  },
-  dateSectionTitle: {
-    fontSize: 14,
-    color: '#475569',
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  dateChip: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginRight: 8,
-    marginBottom: 8,
-  },
-  dateChipSelected: {
-    borderColor: '#ea580c',
-    backgroundColor: '#fff7ed',
-  },
-  dateChipText: {
-    color: '#111827',
-    fontWeight: '500',
-    fontSize: 13,
-  },
-  dateChipTextSelected: {
-    color: '#9a3412',
-    fontWeight: '700',
-  },
-  summaryCard: {
-    marginTop: 12,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  summaryLabel: {
-    fontSize: 12,
-    color: '#64748b',
-    marginBottom: 2,
-  },
-  summaryValue: {
-    fontSize: 15,
-    color: '#0f172a',
-    fontWeight: '700',
-  },
-  whoCard: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-  },
-  counterRow: {
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  counterLabel: {
-    fontSize: 17,
-    color: '#0f172a',
-    fontWeight: '500',
-  },
-  counterActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  counterButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#ffffff',
-  },
-  counterValue: {
-    minWidth: 26,
-    textAlign: 'center',
-    fontSize: 18,
-    color: '#0f172a',
-    fontWeight: '600',
-    marginHorizontal: 10,
-  },
-  searchFlowFooter: {
-    borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#ffffff',
-  },
-  footerButtonsRow: {
-    flexDirection: 'row',
-  },
-  secondaryButton: {
-    flex: 1,
-    height: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-  },
-  secondaryButtonText: {
-    fontSize: 16,
-    color: '#0f172a',
-    fontWeight: '600',
-  },
-  primaryButton: {
-    flex: 1,
-    height: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#111827',
-  },
-  primaryButtonDisabled: {
-    opacity: 0.5,
-  },
-  primaryButtonText: {
-    fontSize: 16,
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  clearFiltersButton: {
-    alignSelf: 'center',
-    marginTop: 10,
-    paddingVertical: 6,
-  },
-  clearFiltersText: {
-    fontSize: 14,
-    color: '#64748b',
-    fontWeight: '600',
-    textDecorationLine: 'underline',
   },
 });

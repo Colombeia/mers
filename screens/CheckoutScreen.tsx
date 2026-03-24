@@ -29,7 +29,6 @@ interface PaymentFormState {
   phoneNumber: string;
   cedula: string;
   referenceNumber: string;
-  zilliUsername?: string;
 }
 
 const generateId = () =>
@@ -52,7 +51,6 @@ const getPaymentLabel = (method: PaymentMethod) => {
   const labels: Record<PaymentMethod, string> = {
     [PaymentMethod.PAGO_MOVIL]: 'Pago Móvil',
     [PaymentMethod.ZELLE]: 'Zelle',
-    [PaymentMethod.ZILLI]: 'Zilli',
     [PaymentMethod.TARJETA_INTERNACIONAL]: 'Tarjeta Internacional',
     [PaymentMethod.TRANSFERENCIA_BANCARIA]: 'Transferencia Bancaria',
   };
@@ -65,8 +63,6 @@ const getMethodIcon = (method: PaymentMethod) => {
       return 'smartphone';
     case PaymentMethod.ZELLE:
       return 'globe';
-    case PaymentMethod.ZILLI:
-      return 'credit-card';
     case PaymentMethod.TARJETA_INTERNACIONAL:
       return 'credit-card';
     case PaymentMethod.TRANSFERENCIA_BANCARIA:
@@ -84,7 +80,6 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
     guests,
     nights,
     subtotal,
-    serviceFee,
     totalAmount,
   } = route.params as {
     home: Home;
@@ -93,7 +88,6 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
     guests: number;
     nights: number;
     subtotal: number;
-    serviceFee: number;
     totalAmount: number;
   };
 
@@ -107,8 +101,10 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
     phoneNumber: '',
     cedula: '',
     referenceNumber: '',
-    zilliUsername: '',
   });
+
+  // Si no viene commissionPercent, leerlo de Supabase
+  // La comisión no se muestra ni se calcula en el proceso de pago del guest
 
   const filteredBanks = VENEZUELAN_BANKS.filter((bank) =>
     bank.name.toLowerCase().includes(bankSearch.toLowerCase()) ||
@@ -136,10 +132,6 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
       if (!form.referenceNumber.trim()) return 'Ingresa el número de referencia';
     }
 
-    if (paymentMethod === PaymentMethod.ZILLI) {
-      if (!form.zilliUsername?.trim()) return 'Ingresa tu usuario de Zilli';
-      if (!form.referenceNumber.trim()) return 'Ingresa el número de referencia';
-    }
 
     if (paymentMethod === PaymentMethod.ZELLE || paymentMethod === PaymentMethod.TARJETA_INTERNACIONAL) {
       if (!form.referenceNumber.trim()) return 'Ingresa una referencia de pago';
@@ -224,17 +216,16 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
       if (reservationError) throw reservationError;
 
       const paymentPayload = {
+          serviceFee: 0,
         id: paymentId,
         reservationId,
         amount: totalAmount,
         subtotal,
-        serviceFee,
         paymentMethod,
         status: PaymentStatus.PENDING,
         emisorBank: form.emisorBank || null,
         phoneNumber: form.phoneNumber || null,
         referenceNumber: form.referenceNumber || null,
-        zilliUsername: form.zilliUsername || null,
         paymentDetails: {
           guests,
           nights,
@@ -250,16 +241,20 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         throw paymentError;
       }
 
-      Alert.alert('Éxito', 'Reserva y pago creados correctamente en estado PENDING.', [
-        {
-          text: 'Ver reservas',
-          onPress: () => navigation.getParent()?.navigate('Reservas'),
-        },
-        {
-          text: 'OK',
-          onPress: () => navigation.popToTop(),
-        },
-      ]);
+  Alert.alert(
+    'Reserva Exitosa',
+    'Reserva creada como pendiente. En las próximas horas, una vez confirmado el pago, recibirá un correo electrónico con la información de su reserva.',
+    [
+      {
+        text: 'Ver reservas',
+        onPress: () => navigation.getParent()?.navigate('Reservas'),
+      },
+      {
+        text: 'OK',
+        onPress: () => navigation.popToTop(),
+      },
+    ]
+  );
     } catch (error: any) {
       console.error('Error en checkout:', error);
       Alert.alert('Error', error?.message || 'No se pudo completar el checkout');
@@ -270,10 +265,6 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
 
   const paymentMethods = [
     PaymentMethod.PAGO_MOVIL,
-    PaymentMethod.TRANSFERENCIA_BANCARIA,
-    PaymentMethod.ZELLE,
-    PaymentMethod.ZILLI,
-    PaymentMethod.TARJETA_INTERNACIONAL,
   ];
 
   return (
@@ -315,10 +306,6 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>${Number(home.price || 0)} × {nights} noche{nights > 1 ? 's' : ''} × {guests} huésped{guests > 1 ? 'es' : ''}</Text>
             <Text style={styles.priceValue}>{formatMoney(subtotal)}</Text>
-          </View>
-          <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Tarifa de servicio ZERKKA</Text>
-            <Text style={styles.priceValue}>{formatMoney(serviceFee)}</Text>
           </View>
           <View style={styles.totalDivider} />
           <View style={styles.priceRow}>

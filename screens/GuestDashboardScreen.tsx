@@ -10,6 +10,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { getPrimaryCategoryName } from '../lib/homeCategories';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { User, Home, Favorite, Reservation, PublishStatus } from '../types';
 
@@ -112,6 +113,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
   const renderHomeCard = (home: Home) => {
     const imageUrl = getPublicImageUrl(home.photo);
     const hasError = imageErrors[home.id] || false;
+    const primaryCategoryName = getPrimaryCategoryName(home.categoryName);
 
     return (
       <TouchableOpacity
@@ -145,14 +147,14 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
           )}
         
         {/* Badge de categoría */}
-        {home.categoryName && (
+        {primaryCategoryName && (
           <View
             style={[
               styles.categoryBadge,
-              { backgroundColor: getCategoryBadgeColor(home.categoryName) },
+              { backgroundColor: getCategoryBadgeColor(primaryCategoryName) },
             ]}
           >
-            <Text style={styles.categoryText}>{home.categoryName.toUpperCase()}</Text>
+            <Text style={styles.categoryText}>{primaryCategoryName.toUpperCase()}</Text>
           </View>
         )}
 
@@ -289,8 +291,8 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   logo: {
-    width: 100,
-    height: 50,
+    width: 150,
+    height: 75,
   },
   headerTopRow: {
     flexDirection: 'row',

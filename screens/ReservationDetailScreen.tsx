@@ -32,9 +32,16 @@ const formatDate = (date: string) => {
 
 const statusMeta: Record<ReservationStatus, { label: string; color: string; bg: string }> = {
   [ReservationStatus.PENDING]: { label: 'Pendiente', color: '#b45309', bg: '#fffbeb' },
-  [ReservationStatus.CONFIRMED]: { label: 'Confirmada', color: '#166534', bg: '#f0fdf4' },
+  [ReservationStatus.CONFIRMED]: { label: 'Confirmado', color: '#166534', bg: '#f0fdf4' },
   [ReservationStatus.CANCELLED]: { label: 'Cancelada', color: '#b91c1c', bg: '#fef2f2' },
   [ReservationStatus.COMPLETED]: { label: 'Completada', color: '#1e3a8a', bg: '#eff6ff' },
+};
+
+const paymentStatusMeta: Record<PaymentStatus, string> = {
+  [PaymentStatus.PENDING]: 'Pendiente',
+  [PaymentStatus.CONFIRMED]: 'Confirmado',
+  [PaymentStatus.REJECTED]: 'Rechazado',
+  [PaymentStatus.CANCELLED]: 'Cancelado',
 };
 
 export default function ReservationDetailScreen({ route, navigation }: ReservationDetailScreenProps) {
@@ -177,11 +184,11 @@ export default function ReservationDetailScreen({ route, navigation }: Reservati
           </View>
 
           <View style={styles.row}>
-            <Text style={styles.label}>Check-in</Text>
+            <Text style={styles.label}>Ingreso</Text>
             <Text style={styles.value}>{formatDate(reservation.startDate)}</Text>
           </View>
           <View style={styles.row}>
-            <Text style={styles.label}>Check-out</Text>
+            <Text style={styles.label}>Salida</Text>
             <Text style={styles.value}>{formatDate(reservation.endDate)}</Text>
           </View>
           <View style={styles.row}>
@@ -203,15 +210,11 @@ export default function ReservationDetailScreen({ route, navigation }: Reservati
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Estado</Text>
-              <Text style={styles.value}>{payment.status}</Text>
+              <Text style={styles.value}>{paymentStatusMeta[payment.status] || payment.status}</Text>
             </View>
             <View style={styles.row}>
-              <Text style={styles.label}>Subtotal</Text>
+              <Text style={styles.label}>Total</Text>
               <Text style={styles.value}>{formatMoney(payment.subtotal || 0)}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>Comisión</Text>
-              <Text style={styles.value}>{formatMoney(payment.serviceFee || 0)}</Text>
             </View>
           </View>
         ) : null}

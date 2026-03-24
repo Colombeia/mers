@@ -4,14 +4,41 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  SafeAreaView,
   ScrollView,
-  Alert,
   Image,
+  Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { supabase } from '../../lib/supabase';
 
 const AdminMenuScreen = ({ navigation }: any) => {
+    // Solo reservas confirmadas (todas)
+    const [totalReservas, setTotalReservas] = React.useState<number>(0);
+    // Ingresos confirmados
+    const [ingresos, setIngresos] = React.useState<number>(0);
+
+    React.useEffect(() => {
+      const fetchTotalReservas = async () => {
+        const { count } = await supabase
+          .from('Reservation')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'CONFIRMED');
+        if (typeof count === 'number') setTotalReservas(count);
+      };
+      const fetchIngresos = async () => {
+        const { data } = await supabase
+          .from('Payment')
+          .select('amount')
+          .eq('status', 'CONFIRMED');
+        if (Array.isArray(data)) {
+          const total = data.reduce((sum, pago) => sum + (pago.amount || 0), 0);
+          setIngresos(total);
+        }
+      };
+      fetchTotalReservas();
+      fetchIngresos();
+    }, []);
   const menuItems = [
     {
       id: '2',
@@ -69,7 +96,17 @@ const AdminMenuScreen = ({ navigation }: any) => {
       color: '#6366f1',
       screen: 'AdminConfiguracion',
     },
+    {
+      id: '9',
+      nombre: 'Categorías',
+      icono: 'grid',
+      descripcion: 'Gestión de categorías',
+      color: '#a21caf',
+      screen: 'AdminCategorias',
+    },
   ];
+
+
 
   const handleNavigate = (screen: string) => {
     if (navigation && navigation.navigate) {
@@ -85,7 +122,7 @@ const AdminMenuScreen = ({ navigation }: any) => {
       onPress={() => handleNavigate(item.screen)}
       activeOpacity={0.7}
     >
-      <View style={[styles.menuIcon, { backgroundColor: `${item.color}20` }]}>
+      <View style={[styles.menuIcon, { backgroundColor: `${item.color}20` }]}> 
         <Feather name={item.icono} size={28} color={item.color} />
       </View>
       <View style={styles.menuContent}>
@@ -107,31 +144,31 @@ const AdminMenuScreen = ({ navigation }: any) => {
           />
         </View>
         <Text style={styles.title}>Panel Administrativo</Text>
-        <Text style={styles.subtitle}>Hola, Panel Administrativo</Text>
+        <Text style={styles.subtitle}>Hola, Super Admin</Text>
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.quickStats}>
+            <View style={styles.statCard}>
+              <Text style={styles.statNumber}>{`$${ingresos}`}</Text>
+              <Text style={styles.statLabel}>Ingresos</Text>
+            </View>
+                    <View style={styles.statCard}>
+                      <Text style={styles.statNumber}>{totalReservas}</Text>
+                      <Text style={styles.statLabel}>Reservas</Text>
+                    </View>
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>11</Text>
+            <Text style={styles.statNumber}>{'11'}</Text>
             <Text style={styles.statLabel}>Usuarios</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>8</Text>
+            <Text style={styles.statNumber}>{'8'}</Text>
             <Text style={styles.statLabel}>Propiedades</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statNumber}>4</Text>
-            <Text style={styles.statLabel}>Reservas</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statNumber}>$158.40</Text>
-            <Text style={styles.statLabel}>Ingresos</Text>
           </View>
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Menú Principal</Text>
+          <Text style={styles.sectionTitle}>Menú principal</Text>
           {menuItems.map((item) => (
             <MenuItem key={item.id} item={item} />
           ))}
@@ -167,6 +204,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  logo: {
+    width: 150,
+    height: 75,
   },
   title: {
     fontSize: 28,

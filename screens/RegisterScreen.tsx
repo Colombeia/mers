@@ -17,6 +17,38 @@ import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { UserRole } from '../types';
 
+type EstadoOption = {
+  code: string;
+  label: string;
+};
+
+const ESTADOS: EstadoOption[] = [
+  { code: 'AM', label: 'Amazonas' },
+  { code: 'AN', label: 'Anzoátegui' },
+  { code: 'AP', label: 'Apure' },
+  { code: 'AR', label: 'Aragua' },
+  { code: 'BA', label: 'Barinas' },
+  { code: 'BO', label: 'Bolívar' },
+  { code: 'CA', label: 'Carabobo' },
+  { code: 'CO', label: 'Cojedes' },
+  { code: 'DA', label: 'Delta Amacuro' },
+  { code: 'CC', label: 'Distrito Capital' },
+  { code: 'FA', label: 'Falcón' },
+  { code: 'GU', label: 'Guárico' },
+  { code: 'LA', label: 'Lara' },
+  { code: 'ME', label: 'Mérida' },
+  { code: 'MI', label: 'Miranda' },
+  { code: 'MO', label: 'Monagas' },
+  { code: 'NE', label: 'Nueva Esparta' },
+  { code: 'PO', label: 'Portuguesa' },
+  { code: 'SU', label: 'Sucre' },
+  { code: 'TA', label: 'Táchira' },
+  { code: 'TR', label: 'Trujillo' },
+  { code: 'VA', label: 'Vargas' },
+  { code: 'YA', label: 'Yaracuy' },
+  { code: 'ZU', label: 'Zulia' },
+];
+
 export default function RegisterScreen({ navigation }: any) {
   const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
   const [firstName, setFirstName] = useState('');
@@ -25,17 +57,10 @@ export default function RegisterScreen({ navigation }: any) {
   const [password, setPassword] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [estado, setEstado] = useState('');
-  const [municipio, setMunicipio] = useState('');
   const [loading, setLoading] = useState(false);
   const [showEstadoModal, setShowEstadoModal] = useState(false);
-
-  const estados = [
-    'Amazonas', 'Anzoátegui', 'Apure', 'Aragua', 'Barinas',
-    'Bolívar', 'Carabobo', 'Cojedes', 'Delta Amacuro', 'Distrito Capital',
-    'Falcón', 'Guárico', 'Lara', 'Mérida', 'Miranda',
-    'Monagas', 'Nueva Esparta', 'Portuguesa', 'Sucre', 'Táchira',
-    'Trujillo', 'Vargas', 'Yaracuy', 'Zulia'
-  ];
+  const selectedEstadoLabel =
+    ESTADOS.find((item) => item.code === estado)?.label || '';
 
   const handleRegister = async () => {
     if (!selectedRole) {
@@ -43,7 +68,24 @@ export default function RegisterScreen({ navigation }: any) {
       return;
     }
 
-    if (!firstName || !lastName || !email || !password || !phoneNumber || !estado || !municipio) {
+    if (selectedRole !== UserRole.GUEST && selectedRole !== UserRole.HOST) {
+      Alert.alert('Error', 'Rol inválido para registro.');
+      return;
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedFirstName = firstName.trim();
+    const normalizedLastName = lastName.trim();
+    const normalizedPhoneNumber = phoneNumber.trim();
+
+    if (
+      !normalizedFirstName ||
+      !normalizedLastName ||
+      !normalizedEmail ||
+      !password ||
+      !normalizedPhoneNumber ||
+      !estado
+    ) {
       Alert.alert('Error', 'Por favor completa todos los campos');
       return;
     }
@@ -55,42 +97,107 @@ export default function RegisterScreen({ navigation }: any) {
 
     setLoading(true);
     try {
-      // Registrar en Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
+      const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+      if (!apiBaseUrl) {
+        throw new Error('Configuración faltante: EXPO_PUBLIC_API_URL');
+      }
+
+      const response = await fetch(`${apiBaseUrl}/api/auth/register-mobile`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          password,
+          firstName: normalizedFirstName,
+          lastName: normalizedLastName,
+          phoneNumber: normalizedPhoneNumber,
+          stateCode: estado,
+          role: selectedRole,
+        }),
+      });
+
+      const rawResponseText = await response.text();
+      let result: any = null;
+      try {
+        result = rawResponseText ? JSON.parse(rawResponseText) : null;
+      } catch {
+        result = null;
+      }
+
+      if (!response.ok || result?.success === false) {
+        const endpointUrl = `${apiBaseUrl}/api/auth/register-mobile`;
+        const trimmedText = rawResponseText?.trim() || '';
+        const plainTextMessage =
+          trimmedText && !trimmedText.startsWith('<!DOCTYPE')
+            ? trimmedText.slice(0, 220)
+            : '';
+        const backendMessage =
+          typeof result?.message === 'string'
+            ? result.message
+            : plainTextMessage || 'No se pudo completar el registro.';
+
+        if (response.status === 404) {
+          throw new Error(
+            `Endpoint no disponible (404): ${endpointUrl}. Debes desplegar ese endpoint en tu backend.`
+          );
+        }
+
+        if (response.status === 400) {
+          throw new Error(backendMessage || 'Datos inválidos.');
+        }
+
+        if (response.status === 409) {
+          throw new Error(backendMessage || 'Ese correo ya está registrado.');
+        }
+
+        if (response.status === 500) {
+          throw new Error(backendMessage || 'Error interno del servidor.');
+        }
+
+        throw new Error(backendMessage);
+      }
+
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: normalizedEmail,
         password,
       });
 
-      if (authError) throw authError;
+      const signInMessage = String(signInError?.message || '').toLowerCase();
+      const requiresEmailConfirmation =
+        !!result?.requiresEmailConfirmation ||
+        signInMessage.includes('email not confirmed');
 
-      if (authData.user) {
-        // Crear perfil de usuario en la tabla User
-        const { error: profileError } = await supabase
-          .from('User')
-          .insert([
-            {
-              id: authData.user.id,
-              email: email,
-              firstName: firstName,
-              lastName: lastName,
-              phoneNumber: phoneNumber,
-              role: selectedRole,
-            },
-          ]);
-
-        if (profileError) {
-          console.error('Error al crear perfil:', profileError);
-          Alert.alert('Advertencia', 'Cuenta creada pero hubo un problema al guardar tu perfil. Por favor, intenta iniciar sesión.');
-        } else {
-          Alert.alert(
-            'Éxito',
-            'Cuenta creada correctamente. Revisa tu email para confirmar tu cuenta.',
-            [{ text: 'OK', onPress: () => navigation.navigate('Login', { isLogin: true }) }]
-          );
-        }
+      if (requiresEmailConfirmation) {
+        Alert.alert(
+          'Registro completado',
+          'Tu cuenta fue creada y te enviamos un correo de bienvenida/confirmación. Revisa tu bandeja de entrada y spam.',
+          [{ text: 'OK', onPress: () => navigation.navigate('Login', { isLogin: true }) }]
+        );
+        return;
       }
+
+      if (signInError) {
+        Alert.alert(
+          'Registro completado',
+          'Tu cuenta fue creada correctamente, pero no pudimos iniciar sesión automáticamente. Intenta iniciar sesión manualmente.',
+          [{ text: 'OK', onPress: () => navigation.navigate('Login', { isLogin: true }) }]
+        );
+        return;
+      }
+
+      Alert.alert('Éxito', 'Cuenta creada correctamente. Bienvenido a Zerkka.');
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Ocurrió un error al crear la cuenta');
+      const message = String(error?.message || '');
+      if (message.includes('Network request failed')) {
+        Alert.alert(
+          'Error',
+          'No pudimos conectar con el backend de registro. Verifica EXPO_PUBLIC_API_URL y tu conexión.'
+        );
+      } else {
+        Alert.alert('Error', message || 'Ocurrió un error al crear la cuenta');
+      }
     } finally {
       setLoading(false);
     }
@@ -228,7 +335,7 @@ export default function RegisterScreen({ navigation }: any) {
               onPress={() => setShowEstadoModal(true)}
             >
               <Text style={[styles.inputText, !estado && { color: '#94a3b8' }]}>
-                {estado || 'Seleccionar...'}
+                {selectedEstadoLabel || 'Seleccionar...'}
               </Text>
               <Feather name="chevron-down" size={20} color="#94a3b8" />
             </TouchableOpacity>
@@ -248,18 +355,18 @@ export default function RegisterScreen({ navigation }: any) {
                   </TouchableOpacity>
                 </View>
                 <FlatList
-                  data={estados}
-                  keyExtractor={(item) => item}
+                  data={ESTADOS}
+                  keyExtractor={(item) => item.code}
                   renderItem={({ item }) => (
                     <TouchableOpacity
                       style={styles.estadoItem}
                       onPress={() => {
-                        setEstado(item);
+                        setEstado(item.code);
                         setShowEstadoModal(false);
                       }}
                     >
-                      <Text style={styles.estadoItemText}>{item}</Text>
-                      {estado === item && (
+                      <Text style={styles.estadoItemText}>{item.label}</Text>
+                      {estado === item.code && (
                         <Feather name="check" size={20} color="#FF7043" />
                       )}
                     </TouchableOpacity>
@@ -268,17 +375,6 @@ export default function RegisterScreen({ navigation }: any) {
               </View>
             </View>
           </Modal>
-
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Municipio</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Seleccionar..."
-              placeholderTextColor="#94a3b8"
-              value={municipio}
-              onChangeText={setMunicipio}
-            />
-          </View>
 
           <TouchableOpacity
             style={[styles.button, loading && styles.buttonDisabled]}

@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home, Reservation, ReservationStatus } from '../types';
 
@@ -42,7 +43,7 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
   const [refreshing, setRefreshing] = useState(false);
   const [reservations, setReservations] = useState<ReservationWithHome[]>([]);
 
-  const loadReservations = async () => {
+  const loadReservations = React.useCallback(async () => {
     try {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
@@ -92,11 +93,17 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadReservations();
   }, []);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadReservations();
+    }, [loadReservations])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -205,8 +212,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logo: {
-    width: 100,
-    height: 50,
+    width: 150,
+    height: 75,
   },
   centered: {
     flex: 1,

@@ -35,8 +35,12 @@
       "eas": {
         "projectId": "57adaa8d-ef1e-4f4c-8e8b-919544adeef7"
       },
-      "EXPO_PUBLIC_SUPABASE_URL": "https://hxdhkbiwhrroeffxyxfz.supabase.co",
-      "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_mPB3WjuwW1MjByo9U3MWWg_9GGkwctw"
+      "EXPO_PUBLIC_SUPABASE_URL": "https://utgpcdtufdrfgxqcoree.supabase.co",
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_KpHCznvwFlYUBZDU-I1w7g_3YKEaoU9",
+      "EXPO_PUBLIC_API_BASE_URL": "https://zerkka.online"
+    },
+    "updates": {
+      "enabled": true
     }
   }
 }

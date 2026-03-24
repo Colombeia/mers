@@ -5,7 +5,12 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Feather } from "@expo/vector-icons";
 import React, { useState, useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { supabase } from "./lib/supabase";
+import {
+  supabase,
+  clearSupabaseSession,
+  checkSupabaseConnectivity,
+  resolvedSupabaseUrl,
+} from "./lib/supabase";
 import { UserRole } from "./types";
 
 // Auth Screens
@@ -16,7 +21,9 @@ import RegisterScreen from "./screens/RegisterScreen";
 // Dashboard Screens
 import GuestDashboardScreen from "./screens/GuestDashboardScreen";
 import HostDashboardScreen from "./screens/HostDashboardScreen";
-import { AdminNavigator } from "./screens/admin/AdminNavigator";
+import AdminNavigator from "./screens/admin/AdminNavigator";
+import AdminUsuariosScreen from "./screens/admin/AdminUsuariosScreen";
+import AdminPropiedadesScreen from "./screens/admin/AdminPropiedadesScreen";
 import BanerDashboardScreen from "./screens/BanerDashboardScreen";
 
 // Shared Screens
@@ -35,6 +42,7 @@ import ReservationsScreen from "./screens/ReservationsScreen";
 import HomeDetailScreen from "./screens/HomeDetailScreen";
 import CheckoutScreen from "./screens/CheckoutScreen";
 import ReservationDetailScreen from "./screens/ReservationDetailScreen";
+import MapSearchScreen from "./screens/MapSearchScreen";
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -62,9 +70,9 @@ function SearchHomeStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen
-        name="SearchHome"
-        component={HomeScreen}
-        initialParams={{ openSearchOnMount: true }}
+        name="MapSearch"
+        component={MapSearchScreen}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="HomeDetail"
@@ -174,17 +182,33 @@ function GuestTabs() {
             <Feather name="home" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate("Inicio", {
+              screen: "Home",
+              params: { resetHomeToken: Date.now() },
+            });
+          },
+        })}
       />
       <Tab.Screen
         name="Buscar"
         component={SearchHomeStack}
         options={{
           headerShown: false,
-          unmountOnBlur: true,
           tabBarIcon: ({ color, size }) => (
             <Feather name="search" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: (event) => {
+            event.preventDefault();
+            navigation.navigate("Inicio", {
+              screen: "Home",
+              params: { openSearchToken: Date.now() },
+            });
+          },
+        })}
       />
       <Tab.Screen
         name="Favoritos"
@@ -236,10 +260,16 @@ function HostTabs() {
         name="Inicio"
         component={HomeScreen}
         options={{
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="home" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate("Inicio", { resetHomeToken: Date.now() });
+          },
+        })}
       />
       <Tab.Screen
         name="Dashboard"
@@ -286,7 +316,7 @@ function HostTabs() {
 }
 
 // Navegación para Administradores (ADMIN, BANER, SUPERADMIN)
-function AdminTabs() {
+function AdminTabs({ role }: { role: UserRole }) {
   return (
     <Tab.Navigator
       screenOptions={{
@@ -308,17 +338,21 @@ function AdminTabs() {
         }}
       />
       <Tab.Screen
-        name="Usuarios"
-        component={BanerDashboardScreen}
+        name={role === UserRole.BANER ? "Banners" : "Usuarios"}
+        component={role === UserRole.BANER ? BanerDashboardScreen : AdminUsuariosScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
-            <Feather name="users" size={size} color={color} />
+            <Feather
+              name={role === UserRole.BANER ? "image" : "users"}
+              size={size}
+              color={color}
+            />
           ),
         }}
       />
       <Tab.Screen
         name="Propiedades"
-        component={HomeScreen}
+        component={role === UserRole.BANER ? HomeScreen : AdminPropiedadesScreen}
         options={{
           tabBarIcon: ({ color, size }) => (
             <Feather name="grid" size={size} color={color} />
@@ -343,26 +377,63 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  console.log("[App] Componente montado");
 
   useEffect(() => {
-    // Verificar sesión actual
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    checkSupabaseConnectivity().then((result) => {
+      console.log("[App] Supabase connectivity startup check:", {
+        url: resolvedSupabaseUrl,
+        ok: result.ok,
+        status: result.status,
+        error: result.error,
+      });
+    });
+
+    // Verificar sesión actual con manejo de errores
+    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (error) {
+        console.error('[App] Error al obtener sesión:', error);
+        // Limpiar sesión corrupta si hay error de refresh token
+        if (error.message?.includes('refresh_token_not_found') || 
+            error.message?.includes('Invalid Refresh Token')) {
+          console.log('[App] Limpiando sesión corrupta...');
+          await clearSupabaseSession();
+          await supabase.auth.signOut();
+        }
+        setLoading(false);
+        return;
+      }
+      
       if (session) {
+        console.log('[App] Sesión encontrada, cargando rol...');
         loadUserRole(session.user.id);
       } else {
+        console.log('[App] No hay sesión, mostrando pantallas de auth');
         setLoading(false);
       }
+    }).catch(async (err) => {
+      console.error('[App] Error inesperado al verificar sesión:', err);
+      // Limpiar por si acaso
+      await clearSupabaseSession();
+      setLoading(false);
     });
 
     // Escuchar cambios en la autenticación
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        console.log('[App] Auth state change:', event);
         if (event === "SIGNED_IN" && session) {
+          console.log('[App] Usuario autenticado, cargando rol...');
           await loadUserRole(session.user.id);
         } else if (event === "SIGNED_OUT") {
+          console.log('[App] Usuario salió, limpiando estado');
           setIsAuthenticated(false);
           setUserRole(null);
           setLoading(false);
+        } else if (event === "TOKEN_REFRESHED" && session) {
+          console.log('[App] Token refrescado exitosamente');
+        } else if (event === "USER_UPDATED" && session) {
+          console.log('[App] Usuario actualizado');
         }
       }
     );
@@ -372,6 +443,7 @@ export default function App() {
 
   const loadUserRole = async (userId: string) => {
     try {
+      console.log('[App] Consultando rol del usuario en Supabase...');
       const { data, error } = await supabase
         .from("User")
         .select("role")
@@ -381,25 +453,27 @@ export default function App() {
       if (error) throw error;
 
       if (data && data.role) {
+        console.log('[App] Rol encontrado:', data.role);
         setUserRole(data.role as UserRole);
         setIsAuthenticated(true);
       } else {
-        // Si no existe el usuario, asignar rol por defecto GUEST
-        console.warn("Usuario no encontrado en tabla User, usando rol por defecto GUEST");
+        console.warn("[App] Usuario no encontrado en tabla User, usando rol por defecto GUEST");
         setUserRole(UserRole.GUEST);
         setIsAuthenticated(true);
       }
     } catch (error) {
-      console.error("Error al cargar rol del usuario:", error);
+      console.error("[App] Error al cargar rol del usuario:", error);
       // En caso de error, permitir acceso como GUEST
       setUserRole(UserRole.GUEST);
       setIsAuthenticated(true);
     } finally {
       setLoading(false);
+      console.log('[App] Finalizó carga de rol, loading:', loading);
     }
   };
 
   if (loading) {
+    console.log('[App] Mostrando ActivityIndicator, loading:', loading);
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator size="large" color="#ea580c" />
@@ -417,7 +491,7 @@ export default function App() {
       case UserRole.ADMIN:
       case UserRole.BANER:
       case UserRole.SUPERADMIN:
-        return <AdminTabs />;
+        return <AdminTabs role={userRole} />;
       default:
         return <GuestTabs />;
     }

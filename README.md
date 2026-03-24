@@ -40,3 +40,22 @@ Estas tablas son compartidas entre web y mobile:
 Los tipos del esquema (sin importaciones de Prisma) estan en types.ts.
 
 Nota: Reemplaza los valores de .env con las credenciales reales de Supabase.
+
+## Homologacion despues de migraciones Prisma
+
+Si en mobile aparece cualquiera de estos errores:
+
+- `42501 permission denied for schema public`
+- `PGRST205 Could not find the table public.usersessions in the schema cache`
+
+1. Abre Supabase SQL Editor.
+2. Ejecuta el script `fix-public-schema-permissions.sql` de este repositorio.
+3. Reinicia Expo con cache limpia:
+
+```bash
+npx expo start --clear
+```
+
+4. Cierra sesion e inicia sesion nuevamente para recrear la sesion activa del dispositivo.
+
+Opcional: ejecuta `verify-mobile-db-compat.sql` para validar User, UserRole, usersessions y privilegios.

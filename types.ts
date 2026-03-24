@@ -17,7 +17,6 @@ export enum AmenityStatus {
 export enum PaymentMethod {
   PAGO_MOVIL = "PAGO_MOVIL",
   ZELLE = "ZELLE",
-  ZILLI = "ZILLI",
   TARJETA_INTERNACIONAL = "TARJETA_INTERNACIONAL",
   TRANSFERENCIA_BANCARIA = "TRANSFERENCIA_BANCARIA",
 }
@@ -72,6 +71,7 @@ export interface Home {
   id: string;
   title?: string | null;
   description?: string | null;
+  rating?: number | null;
   guests?: string | null;
   bedrooms?: string | null;
   bathrooms?: string | null;
@@ -82,7 +82,8 @@ export interface Home {
   contactNumber?: string | null;
   photo?: string | null;
   price?: number | null;
-  categoryName?: string | null;
+  categoryName?: string | string[] | null;
+  propertyTypeId?: number | number[] | null;
   addedCategory: boolean;
   addedDescription: boolean;
   addedAmenities: boolean;
@@ -92,6 +93,13 @@ export interface Home {
   moderatedAt?: DateString | null;
   createdAt: DateString;
   userId?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  approvalRejectionReason?: string | null;
+  approvedAt?: DateString | null;
+  approvedById?: string | null;
 }
 
 export interface AmenityCategory {

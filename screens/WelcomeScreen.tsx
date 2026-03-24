@@ -5,11 +5,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Dimensions,
   Image,
+  ImageBackground,
 } from 'react-native';
-
-const { width } = Dimensions.get('window');
 
 interface WelcomeScreenProps {
   navigation: any;
@@ -31,12 +29,18 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
 
       {/* Banner Image */}
       <View style={styles.bannerContainer}>
-        <View style={styles.bannerPlaceholder}>
+        <ImageBackground
+          source={require('../assets/avila.jpg')}
+          style={styles.bannerImage}
+          resizeMode="cover"
+        >
+          <View style={styles.bannerOverlay}>
           <Text style={styles.bannerTitle}>Descubre Tu Próximo Destino</Text>
           <Text style={styles.bannerSubtitle}>
             Las mejores casas, apartamentos y cabañas de Venezuela en un solo lugar
           </Text>
-        </View>
+          </View>
+        </ImageBackground>
       </View>
 
       {/* Features */}
@@ -114,45 +118,43 @@ const styles = StyleSheet.create({
     marginBottom: 30,
     borderRadius: 20,
     overflow: 'hidden',
-    height: 280,
+    height: 320,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 5,
-    backgroundColor: '#FF7043',
-  },
-  bannerPlaceholder: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
   },
   bannerImage: {
     width: '100%',
     height: '100%',
   },
   bannerOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    padding: 20,
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.2)',
+    paddingHorizontal: 24,
+    paddingVertical: 26,
   },
   bannerTitle: {
-    fontSize: 28,
+    fontSize: 38,
+    lineHeight: 44,
     fontWeight: 'bold',
     color: '#FFFFFF',
-    marginBottom: 8,
-    textAlign: 'center',
+    marginBottom: 12,
+    textAlign: 'left',
+    textShadowColor: 'rgba(0, 0, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 4,
   },
   bannerSubtitle: {
-    fontSize: 14,
+    fontSize: 16,
     color: '#FFFFFF',
-    lineHeight: 20,
-    textAlign: 'center',
+    lineHeight: 24,
+    textAlign: 'left',
+    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   featuresContainer: {
     flexDirection: 'row',

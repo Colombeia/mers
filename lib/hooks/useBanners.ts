@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 
-interface Banner {
+const DEFAULT_PUBLIC_BANNER_TYPES = ["HERO1", "HERO2"] as const;
+
+export interface Banner {
   id: string;
   title: string;
   imageUrl: string;
   url: string;
+  tipo: string;
 }
 
 type RawBanner = {
@@ -20,6 +23,8 @@ type RawBanner = {
   endDate?: string | null;
   fechaInicio?: string | null;
   fechaFin?: string | null;
+  tipo?: string | null;
+  type?: string | null;
 };
 
 const toDateOnly = (value?: string | null): Date | null => {
@@ -55,6 +60,9 @@ const isActiveBanner = (banner: RawBanner, today: Date) => {
   return currentDay >= asDayStart(start) && currentDay <= asDayStart(end);
 };
 
+const getBannerType = (banner: RawBanner) =>
+  String(banner.tipo ?? banner.type ?? "").trim().toUpperCase();
+
 const normalizeBanner = (banner: RawBanner): Banner | null => {
   const imageUrl = String(banner.imageUrl ?? banner.imagen ?? "").trim();
   if (!imageUrl) return null;
@@ -62,18 +70,29 @@ const normalizeBanner = (banner: RawBanner): Banner | null => {
   const id = String(banner.id ?? imageUrl);
   const title = String(banner.title ?? banner.titulo ?? "Banner");
   const url = String(banner.url ?? banner.enlace ?? "");
+  const tipo = getBannerType(banner);
 
   return {
     id,
     title,
     imageUrl,
     url,
+    tipo,
   };
 };
 
-export const useBanners = () => {
+export const useBanners = (
+  allowedTypes: readonly string[] = DEFAULT_PUBLIC_BANNER_TYPES
+) => {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [loading, setLoading] = useState(true);
+  const normalizedAllowedTypes = useMemo(
+    () =>
+      allowedTypes
+        .map((type) => type.trim().toUpperCase())
+        .filter(Boolean),
+    [allowedTypes]
+  );
 
   useEffect(() => {
     const fetchBanners = async () => {
@@ -100,9 +119,11 @@ export const useBanners = () => {
           rawBanners = (legacyQuery.data || []) as RawBanner[];
         }
 
+        const allowedTypeSet = new Set(normalizedAllowedTypes);
         const today = new Date();
         const activeBanners = rawBanners
           .filter((banner) => isActiveBanner(banner, today))
+          .filter((banner) => allowedTypeSet.has(getBannerType(banner)))
           .map(normalizeBanner)
           .filter((banner): banner is Banner => !!banner);
 
@@ -116,7 +137,7 @@ export const useBanners = () => {
     };
 
     fetchBanners();
-  }, []);
+  }, [normalizedAllowedTypes]);
 
   return { banners, loading };
 };
