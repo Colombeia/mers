@@ -200,6 +200,15 @@ function GuestTabs() {
             <Feather name="search" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: (event) => {
+            event.preventDefault();
+            navigation.navigate("Inicio", {
+              screen: "Home",
+              params: { openSearchToken: Date.now() },
+            });
+          },
+        })}
       />
       <Tab.Screen
         name="Favoritos"

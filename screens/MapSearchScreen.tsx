@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
-import MapView, { Marker, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
+import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import { useFocusEffect } from '@react-navigation/native';
+import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
 import { supabase, getPublicImageUrl } from '../lib/supabase';
 import { Home } from '../types';
-
-const OSM_TILE_URL = 'https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png';
 
 type MapSearchScreenProps = {
   navigation: any;
@@ -13,6 +13,7 @@ type MapSearchScreenProps = {
 export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedHome, setSelectedHome] = useState<Home | null>(null);
 
   const handleMapPress = (event: any) => {
@@ -41,9 +42,11 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
     navigation.navigate('HomeDetail', { homeId: selectedHome.id });
   };
 
-  useEffect(() => {
-    const fetchHomes = async () => {
-      setLoading(true);
+  const fetchHomes = async () => {
+    setLoading(true);
+    setLoadError(null);
+
+    try {
       const { data, error } = await supabase
         .from('Home')
         .select('*')
@@ -51,20 +54,45 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
         .eq('addedCategory', true)
         .eq('addedLocation', true)
         .eq('addedDescription', true);
+
       if (error) {
         setHomes([]);
-      } else {
-        setHomes(data || []);
+        setLoadError('No se pudieron cargar las propiedades del mapa.');
+        return;
       }
+
+      setHomes((data || []) as Home[]);
+    } catch {
+      setHomes([]);
+      setLoadError('No se pudieron cargar las propiedades del mapa.');
+    } finally {
       setLoading(false);
-    };
+    }
+  };
+
+  useEffect(() => {
     fetchHomes();
   }, []);
 
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchHomes();
+    }, [])
+  );
+
+  const homesWithCoordinates = homes.filter(
+    (home) =>
+      home.addedLocation &&
+      getHomeLatitude(home) !== null &&
+      getHomeLongitude(home) !== null
+  );
+
   // Fallback para centrar el mapa
   const initialRegion = {
-    latitude: homes.length && homes[0].addedLocation && typeof homes[0].lat === 'number' ? homes[0].lat! : 10.488,
-    longitude: homes.length && homes[0].addedLocation && typeof homes[0].lng === 'number' ? homes[0].lng! : -66.879,
+    latitude:
+      homes.length && homes[0].addedLocation ? (getHomeLatitude(homes[0]) ?? 10.488) : 10.488,
+    longitude:
+      homes.length && homes[0].addedLocation ? (getHomeLongitude(homes[0]) ?? -66.879) : -66.879,
     latitudeDelta: 0.2,
     longitudeDelta: 0.2,
   };
@@ -78,21 +106,16 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
           style={{ flex: 1 }}
           initialRegion={initialRegion}
           provider={PROVIDER_DEFAULT}
-          mapType="none"
+          mapType="standard"
           onPress={handleMapPress}
         >
-          {/* OpenStreetMap estándar */}
-          <UrlTile
-            urlTemplate={OSM_TILE_URL}
-            maximumZ={19}
-            flipY={false}
-          />
-          {homes
-            .filter((home) => home.addedLocation && typeof home.lat === 'number' && typeof home.lng === 'number')
-            .map((home) => (
+          {homesWithCoordinates.map((home) => (
               <Marker
                 key={home.id}
-                coordinate={{ latitude: home.lat!, longitude: home.lng! }}
+                coordinate={{
+                  latitude: getHomeLatitude(home)!,
+                  longitude: getHomeLongitude(home)!,
+                }}
                 onPress={(event) => handleMarkerPress(home, event)}
                 tracksViewChanges={false}
               >
@@ -103,6 +126,18 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
             ))}
         </MapView>
       )}
+
+      {!loading && loadError ? (
+        <View pointerEvents="none" style={styles.infoOverlay}>
+          <Text style={styles.infoText}>{loadError}</Text>
+        </View>
+      ) : null}
+
+      {!loading && !loadError && homesWithCoordinates.length === 0 ? (
+        <View pointerEvents="none" style={styles.infoOverlay}>
+          <Text style={styles.infoText}>No hay propiedades con ubicación para mostrar en el mapa.</Text>
+        </View>
+      ) : null}
 
       {selectedHome ? (
         <View pointerEvents="box-none" style={styles.previewOverlay}>
@@ -148,6 +183,21 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
 }
 
 const styles = StyleSheet.create({
+  infoOverlay: {
+    position: 'absolute',
+    top: 14,
+    left: 12,
+    right: 12,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  infoText: {
+    color: '#ffffff',
+    fontSize: 12,
+    textAlign: 'center',
+  },
   previewOverlay: {
     position: 'absolute',
     left: 0,

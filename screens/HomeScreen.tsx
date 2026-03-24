@@ -17,6 +17,12 @@ import * as Location from 'expo-location';
 import { BannerCarousel } from '../components/BannerCarousel';
 import OsmLeafletMap, { OsmLeafletMarker } from '../components/OsmLeafletMap';
 import { useBanners } from '../lib/hooks/useBanners';
+import {
+  categoryNamesMatch,
+  getPrimaryCategoryName,
+  toCategoryNames,
+} from '../lib/homeCategories';
+import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home, PublishStatus, User } from '../types';
 
@@ -310,6 +316,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [categories, setCategories] = useState<PropertyCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [homes, setHomes] = useState<Home[]>([]);
+  const [homesLoadError, setHomesLoadError] = useState<string | null>(null);
   const [loadingHomes, setLoadingHomes] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -342,6 +349,27 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [selectedMapPreviewHomeId, setSelectedMapPreviewHomeId] = useState<string | null>(null);
 
   const resetHomeToken = route?.params?.resetHomeToken;
+  const openSearchToken = route?.params?.openSearchToken;
+
+  const openSearchModalFromCurrentFilters = () => {
+    setSearchStep(1);
+    setDraftStateFilter(selectedStateFilter);
+    setDraftNearMeEnabled(nearMeEnabled);
+    setDraftStartDate(selectedStartDate);
+    setDraftEndDate(selectedEndDate);
+    setDraftGuestsCount(selectedGuestsCount);
+    setDraftRoomsCount(selectedRoomsCount);
+    setDraftBathroomsCount(selectedBathroomsCount);
+
+    if (selectedStartDate) {
+      setCalendarMonth(new Date(selectedStartDate.getFullYear(), selectedStartDate.getMonth(), 1));
+    } else {
+      const now = new Date();
+      setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+    }
+
+    setSearchModalVisible(true);
+  };
 
   const { banners: medio1Banners } = useBanners(MEDIO1_TYPES);
   const { banners: medio2Banners } = useBanners(MEDIO2_TYPES);
@@ -422,34 +450,144 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     }
   };
 
+  const buildHomesQuery = () =>
+    supabase
+      .from('Home')
+      .select('*')
+      .eq('publishStatus', PublishStatus.APPROVED)
+      .eq('addedCategory', true)
+      .eq('addedLocation', true)
+      .eq('addedDescription', true)
+      .order('createdAt', { ascending: false });
+
+  const filterHomesBySelectedCategory = (homesData: Home[], category: string): Home[] =>
+    homesData.filter((home) => categoryNamesMatch(home.categoryName, category));
+
+  const buildCategoryOptionsFromHomes = (homesData: Home[]): PropertyCategory[] => {
+    const categoryByKey = new Map<string, string>();
+
+    homesData.forEach((home) => {
+      toCategoryNames(home.categoryName).forEach((categoryName) => {
+        const trimmed = categoryName.trim();
+        if (!trimmed) return;
+
+        const normalizedKey = trimmed.toLowerCase();
+        if (!categoryByKey.has(normalizedKey)) {
+          categoryByKey.set(normalizedKey, trimmed);
+        }
+      });
+    });
+
+    return Array.from(categoryByKey.entries())
+      .map(([key, name]) => ({
+        id: `home-${key}`,
+        name,
+        icon: null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  };
+
+  const handleHomesLoadError = (error: unknown) => {
+    const errorCode = String((error as any)?.code || '');
+    const errorMessage = String((error as any)?.message || '').toLowerCase();
+
+    const isPublicPermissionError =
+      errorCode === '42501' &&
+      (errorMessage.includes('schema public') ||
+        errorMessage.includes('permission denied for table') ||
+        errorMessage.includes('permission denied for relation'));
+
+    if (isPublicPermissionError) {
+      setHomesLoadError(
+        'Faltan permisos en Supabase para el esquema public. Ejecuta el script fix-public-schema-permissions.sql en SQL Editor.'
+      );
+      console.error('Error cargando propiedades en Home (permisos public):', error);
+      return;
+    }
+
+    setHomesLoadError('No se pudieron cargar los alojamientos. Intenta de nuevo en unos segundos.');
+    console.error('Error cargando propiedades en Home:', error);
+  };
+
   const loadHomes = async (category: string | null = selectedCategory) => {
     setLoadingHomes(true);
+    setHomesLoadError(null);
 
     try {
-      let query = supabase
-        .from('Home')
-        .select('*')
-        .eq('publishStatus', PublishStatus.APPROVED)
-        .eq('addedCategory', true)
-        .eq('addedLocation', true)
-        .eq('addedDescription', true)
-        .order('createdAt', { ascending: false });
-
       if (category) {
-        query = query.eq('categoryName', category);
+        const { data: arrayFilteredHomes, error: arrayFilterError } = await buildHomesQuery().contains(
+          'categoryName',
+          [category]
+        );
+
+        if (!arrayFilterError && (arrayFilteredHomes || []).length > 0) {
+          setHomes((arrayFilteredHomes || []) as Home[]);
+          return;
+        }
+
+        if (arrayFilterError) {
+          if (String((arrayFilterError as any)?.code || '') === '42501') {
+            handleHomesLoadError(arrayFilterError);
+            setHomes([]);
+            return;
+          }
+
+          console.warn(
+            'Filtro por arreglo categoryName falló. Intentando filtro legado:',
+            arrayFilterError
+          );
+        }
+
+        const { data: legacyFilteredHomes, error: legacyFilterError } = await buildHomesQuery().eq(
+          'categoryName',
+          category
+        );
+
+        if (!legacyFilterError && (legacyFilteredHomes || []).length > 0) {
+          setHomes((legacyFilteredHomes || []) as Home[]);
+          return;
+        }
+
+        if (legacyFilterError) {
+          if (String((legacyFilterError as any)?.code || '') === '42501') {
+            handleHomesLoadError(legacyFilterError);
+            setHomes([]);
+            return;
+          }
+
+          console.warn(
+            'Filtro legado por categoryName falló. Intentando fallback local:',
+            legacyFilterError
+          );
+        }
+
+        const { data: allHomesData, error: allHomesError } = await buildHomesQuery();
+        if (allHomesError) {
+          handleHomesLoadError(allHomesError);
+          setHomes([]);
+          return;
+        }
+
+        const locallyFilteredHomes = filterHomesBySelectedCategory(
+          (allHomesData || []) as Home[],
+          category
+        );
+
+        setHomes(locallyFilteredHomes);
+        return;
       }
 
-      const { data: homesData, error: homesError } = await query;
+      const { data: homesData, error: homesError } = await buildHomesQuery();
 
       if (homesError) {
-        console.error('Error cargando propiedades en Home:', homesError);
+        handleHomesLoadError(homesError);
         setHomes([]);
         return;
       }
 
-      setHomes(homesData || []);
+      setHomes((homesData || []) as Home[]);
     } catch (error) {
-      console.error('Error inesperado cargando propiedades en Home:', error);
+      handleHomesLoadError(error);
       setHomes([]);
     } finally {
       setLoadingHomes(false);
@@ -465,6 +603,23 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
       if (error) {
         console.error('Error cargando categorías:', error);
+
+        const { data: fallbackHomesData, error: fallbackHomesError } = await buildHomesQuery();
+
+        if (!fallbackHomesError) {
+          const fallbackCategories = buildCategoryOptionsFromHomes((fallbackHomesData || []) as Home[]);
+
+          if (fallbackCategories.length > 0) {
+            console.warn(
+              'Usando categorias derivadas de Home por falta de acceso a property_types.'
+            );
+            setCategories(fallbackCategories);
+            return;
+          }
+        } else {
+          console.warn('Fallback de categorías desde Home falló:', fallbackHomesError);
+        }
+
         setCategories([]);
         return;
       }
@@ -507,6 +662,11 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     resetHomeToMain();
   }, [resetHomeToken]);
 
+  useEffect(() => {
+    if (!openSearchToken) return;
+    openSearchModalFromCurrentFilters();
+  }, [openSearchToken]);
+
   const canOpenDetail = true;
 
   const displayName = useMemo(() => {
@@ -522,8 +682,8 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const homesWithCoordinates = useMemo(() => {
     return homes
       .map((home) => {
-        const latitude = toCoordinateNumber(home.lat);
-        const longitude = toCoordinateNumber(home.lng);
+        const latitude = getHomeLatitude(home);
+        const longitude = getHomeLongitude(home);
 
         if (latitude === null || longitude === null) {
           return null;
@@ -587,10 +747,10 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
     if (nearMeEnabled && userLocation) {
       result = [...result].sort((homeA, homeB) => {
-        const latA = toCoordinateNumber(homeA.lat);
-        const lngA = toCoordinateNumber(homeA.lng);
-        const latB = toCoordinateNumber(homeB.lat);
-        const lngB = toCoordinateNumber(homeB.lng);
+        const latA = getHomeLatitude(homeA);
+        const lngA = getHomeLongitude(homeA);
+        const latB = getHomeLatitude(homeB);
+        const lngB = getHomeLongitude(homeB);
 
         const distanceA =
           latA !== null && lngA !== null
@@ -620,8 +780,8 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const filteredHomesForMap = useMemo(() => {
     return filteredHomes
       .map((home, index) => {
-        const latitude = toCoordinateNumber(home.lat);
-        const longitude = toCoordinateNumber(home.lng);
+        const latitude = getHomeLatitude(home);
+        const longitude = getHomeLongitude(home);
 
         if (latitude !== null && longitude !== null) {
           return { home, latitude, longitude };
@@ -949,23 +1109,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   };
 
   const handleOpenSearchModal = () => {
-    setSearchStep(1);
-    setDraftStateFilter(selectedStateFilter);
-    setDraftNearMeEnabled(nearMeEnabled);
-    setDraftStartDate(selectedStartDate);
-    setDraftEndDate(selectedEndDate);
-    setDraftGuestsCount(selectedGuestsCount);
-    setDraftRoomsCount(selectedRoomsCount);
-    setDraftBathroomsCount(selectedBathroomsCount);
-
-    if (selectedStartDate) {
-      setCalendarMonth(new Date(selectedStartDate.getFullYear(), selectedStartDate.getMonth(), 1));
-    } else {
-      const now = new Date();
-      setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-    }
-
-    setSearchModalVisible(true);
+    openSearchModalFromCurrentFilters();
   };
 
   const handleCloseSearchModal = () => {
@@ -1107,6 +1251,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     const isHorizontal = layout === 'horizontal';
     const imageUrl = getPublicImageUrl(home.photo);
     const hasError = imageErrors[home.id] || false;
+    const primaryCategoryName = getPrimaryCategoryName(home.categoryName);
 
     return (
       <TouchableOpacity
@@ -1143,14 +1288,14 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
             </View>
           )}
 
-          {home.categoryName && (
+          {primaryCategoryName && (
             <View
               style={[
                 styles.categoryBadge,
-                { backgroundColor: getCategoryBadgeColor(home.categoryName) },
+                { backgroundColor: getCategoryBadgeColor(primaryCategoryName) },
               ]}
             >
-              <Text style={styles.categoryText}>{home.categoryName.toUpperCase()}</Text>
+              <Text style={styles.categoryText}>{primaryCategoryName.toUpperCase()}</Text>
             </View>
           )}
 
@@ -1389,6 +1534,16 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
               </Text>
             ) : null}
           </View>
+
+          {homesLoadError ? (
+            <View style={styles.homesErrorBox}>
+              <Feather name="alert-triangle" size={18} color="#b45309" />
+              <View style={styles.homesErrorContent}>
+                <Text style={styles.homesErrorTitle}>Error de carga de propiedades</Text>
+                <Text style={styles.homesErrorText}>{homesLoadError}</Text>
+              </View>
+            </View>
+          ) : null}
 
           {loadingHomes ? (
             <View style={styles.loadingHomesContainer}>
@@ -2373,6 +2528,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748b',
     marginTop: 4,
+  },
+  homesErrorBox: {
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#f5d19a',
+    backgroundColor: '#fff7ed',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  homesErrorContent: {
+    flex: 1,
+  },
+  homesErrorTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#9a3412',
+  },
+  homesErrorText: {
+    marginTop: 2,
+    fontSize: 12,
+    color: '#7c2d12',
+    lineHeight: 17,
   },
   regionSection: {
     marginBottom: 20,

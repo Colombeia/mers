@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { formatCategoryNames, toCategoryNames } from '../../lib/homeCategories';
 import { getPublicImageUrl, supabase } from '../../lib/supabase';
 import { Home, PublishStatus } from '../../types';
 
@@ -100,7 +101,7 @@ const AdminPropiedadesScreen = () => {
         p.exactAddress,
         p.municipality,
         p.country,
-        p.categoryName,
+        toCategoryNames(p.categoryName).join(' '),
         p.userId,
       ]
         .map((value) => String(value || '').toLowerCase())
@@ -149,7 +150,7 @@ const AdminPropiedadesScreen = () => {
           <Text style={styles.propiedadPrecio}>{getPrecio(item.price)}</Text>
 
           <Text style={styles.categoriaText} numberOfLines={1}>
-            Categoría: {item.categoryName || 'Sin categoría'}
+            Categoría: {formatCategoryNames(item.categoryName)}
           </Text>
 
           <View style={styles.propiedadFooter}>

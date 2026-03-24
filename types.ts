@@ -82,7 +82,8 @@ export interface Home {
   contactNumber?: string | null;
   photo?: string | null;
   price?: number | null;
-  categoryName?: string | null;
+  categoryName?: string | string[] | null;
+  propertyTypeId?: number | number[] | null;
   addedCategory: boolean;
   addedDescription: boolean;
   addedAmenities: boolean;
@@ -94,6 +95,11 @@ export interface Home {
   userId?: string | null;
   lat?: number | null;
   lng?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  approvalRejectionReason?: string | null;
+  approvedAt?: DateString | null;
+  approvedById?: string | null;
 }
 
 export interface AmenityCategory {

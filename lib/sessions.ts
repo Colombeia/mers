@@ -19,6 +19,32 @@ export interface UserSession {
 
 const DEVICE_ID_KEY = 'xerkka_device_id';
 
+const isRecoverableSessionInfraError = (error: any): boolean => {
+  const code = String(error?.code || '').toUpperCase();
+  const message = String(error?.message || '').toLowerCase();
+  const details = String(error?.details || '').toLowerCase();
+
+  const referencesUserSessions =
+    message.includes('usersessions') || details.includes('usersessions');
+
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    (code === '42501' &&
+      (message.includes('schema public') ||
+        referencesUserSessions ||
+        message.includes('permission denied for table')))
+  );
+};
+
+const warnSessionInfraUnavailable = (context: string, error: any) => {
+  console.warn(`${context}: infraestructura de sesiones no disponible`, {
+    code: error?.code,
+    message: error?.message,
+    hint: error?.hint,
+  });
+};
+
 const getPersistentDeviceId = async (): Promise<string> => {
   const savedDeviceId = await AsyncStorage.getItem(DEVICE_ID_KEY);
   if (savedDeviceId) {
@@ -156,6 +182,12 @@ export async function createUserSession(): Promise<boolean> {
     });
 
     if (error) {
+      if (isRecoverableSessionInfraError(error)) {
+        warnSessionInfraUnavailable('createUserSession', error);
+        // No bloquea login: las sesiones activas pueden habilitarse despues del fix SQL.
+        return true;
+      }
+
       console.error('Error creating session:', error);
       return false;
     }
@@ -163,6 +195,11 @@ export async function createUserSession(): Promise<boolean> {
     console.log('✅ Session created successfully');
     return true;
   } catch (error) {
+    if (isRecoverableSessionInfraError(error)) {
+      warnSessionInfraUnavailable('createUserSession.catch', error);
+      return true;
+    }
+
     console.error('Error in createUserSession:', error);
     return false;
   }
@@ -187,12 +224,22 @@ export async function getUserSessions(): Promise<UserSession[]> {
       .order('created_at', { ascending: false });
 
     if (error) {
+      if (isRecoverableSessionInfraError(error)) {
+        warnSessionInfraUnavailable('getUserSessions', error);
+        return [];
+      }
+
       console.error('Error fetching sessions:', error);
       return [];
     }
 
     return (data || []) as UserSession[];
   } catch (error) {
+    if (isRecoverableSessionInfraError(error)) {
+      warnSessionInfraUnavailable('getUserSessions.catch', error);
+      return [];
+    }
+
     console.error('Error in getUserSessions:', error);
     return [];
   }
@@ -218,12 +265,22 @@ export async function getCurrentSession(): Promise<UserSession | null> {
       .maybeSingle();
 
     if (error) {
+      if (isRecoverableSessionInfraError(error)) {
+        warnSessionInfraUnavailable('getCurrentSession', error);
+        return null;
+      }
+
       console.error('Error fetching current session:', error);
       return null;
     }
 
     return (data || null) as UserSession | null;
   } catch (error) {
+    if (isRecoverableSessionInfraError(error)) {
+      warnSessionInfraUnavailable('getCurrentSession.catch', error);
+      return null;
+    }
+
     console.error('Error in getCurrentSession:', error);
     return null;
   }
@@ -240,6 +297,11 @@ export async function deleteUserSession(sessionId: string): Promise<boolean> {
       .eq('id', sessionId);
 
     if (error) {
+      if (isRecoverableSessionInfraError(error)) {
+        warnSessionInfraUnavailable('deleteUserSession', error);
+        return false;
+      }
+
       console.error('Error deleting session:', error);
       return false;
     }
@@ -247,6 +309,11 @@ export async function deleteUserSession(sessionId: string): Promise<boolean> {
     console.log('✅ Session closed successfully');
     return true;
   } catch (error) {
+    if (isRecoverableSessionInfraError(error)) {
+      warnSessionInfraUnavailable('deleteUserSession.catch', error);
+      return false;
+    }
+
     console.error('Error in deleteUserSession:', error);
     return false;
   }
@@ -280,6 +347,11 @@ export async function deleteAllOtherSessions(): Promise<boolean> {
       .neq('id', currentSessionId);
 
     if (error) {
+      if (isRecoverableSessionInfraError(error)) {
+        warnSessionInfraUnavailable('deleteAllOtherSessions', error);
+        return false;
+      }
+
       console.error('Error deleting other sessions:', error);
       return false;
     }
@@ -287,6 +359,11 @@ export async function deleteAllOtherSessions(): Promise<boolean> {
     console.log('✅ All other sessions closed');
     return true;
   } catch (error) {
+    if (isRecoverableSessionInfraError(error)) {
+      warnSessionInfraUnavailable('deleteAllOtherSessions.catch', error);
+      return false;
+    }
+
     console.error('Error in deleteAllOtherSessions:', error);
     return false;
   }
@@ -303,12 +380,22 @@ export async function updateSessionActivity(sessionId: string): Promise<boolean>
       .eq('id', sessionId);
 
     if (error) {
+      if (isRecoverableSessionInfraError(error)) {
+        warnSessionInfraUnavailable('updateSessionActivity', error);
+        return false;
+      }
+
       console.error('Error updating session activity:', error);
       return false;
     }
 
     return true;
   } catch (error) {
+    if (isRecoverableSessionInfraError(error)) {
+      warnSessionInfraUnavailable('updateSessionActivity.catch', error);
+      return false;
+    }
+
     console.error('Error in updateSessionActivity:', error);
     return false;
   }
