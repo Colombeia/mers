@@ -210,3 +210,62 @@ export interface Message {
   senderId: string;
   recipientId: string;
 }
+
+// ─── Retiros (Withdrawals) ────────────────────────────────────────────────────
+
+export enum WithdrawalCurrency {
+  USD = 'USD',
+  VES = 'VES',
+}
+
+export enum WithdrawalStatus {
+  PENDING = 'PENDING',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  REJECTED = 'REJECTED',
+}
+
+export enum WithdrawalMethod {
+  ZELLE = 'ZELLE',
+  TRANSFERENCIA = 'TRANSFERENCIA',
+  PAGO_MOVIL = 'PAGO_MOVIL',
+}
+
+/** Resumen de wallet por moneda */
+export interface WalletBalance {
+  availableToWithdraw: number;
+  totalWithdrawn: number;
+  pendingRelease: number;
+}
+
+/** Solicitud de retiro individual */
+export interface WithdrawalRequest {
+  id: string;
+  hostId: string;
+  amount: number;
+  currency: WithdrawalCurrency;
+  status: WithdrawalStatus;
+  paymentMethod: WithdrawalMethod;
+  paymentDetails: Record<string, string>;
+  adminNotes?: string | null;
+  processedAt?: DateString | null;
+  createdAt: DateString;
+  updatedAt: DateString;
+}
+
+/** Respuesta GET /api/host/withdrawals */
+export interface HostWithdrawalsResponse {
+  wallets: {
+    USD: WalletBalance;
+    VES: WalletBalance;
+  };
+  withdrawals: WithdrawalRequest[];
+}
+
+/** Payload POST /api/host/withdrawals */
+export interface CreateWithdrawalPayload {
+  amount: number;
+  currency: WithdrawalCurrency;
+  paymentMethod: WithdrawalMethod;
+  paymentDetails: Record<string, string>;
+}

@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
-import { User, Home, Reservation } from '../types';
+import { User, Home, Reservation, PublishStatus } from '../types';
 
 interface HostDashboardScreenProps {
   navigation: any;
@@ -15,16 +16,19 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
   const [totalRevenue, setTotalRevenue] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadHostData();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      loadHostData();
+    }, [])
+  );
 
   const loadHostData = async () => {
     try {
+      setLoading(true);
       const { data: userData } = await supabase.auth.getUser();
       if (userData?.user?.id) {
         // Cargar datos del usuario
-        const { data: userProfile } = await supabase
+        const { data: userProfile, error: userError } = await supabase
           .from('User')
           .select('*')
           .eq('id', userData.user.id)
@@ -34,31 +38,49 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
           setUser(userProfile);
         }
 
-        // Cargar propiedades del anfitrión
-        const { data: homesData } = await supabase
+        // Cargar propiedades del anfitrión (solo APPROVED)
+        const { data: homesData, error: homesError } = await supabase
           .from('Home')
           .select('*')
-          .eq('userId', userData.user.id);
+          .eq('userId', userData.user.id)
+          .eq('publishStatus', PublishStatus.APPROVED)
+          .order('createdAt', { ascending: false });
 
-        if (homesData) {
+        if (homesError) {
+          console.error('Error cargando propiedades:', homesError);
+          setHomes([]);
+        } else if (homesData) {
           setHomes(homesData);
         }
 
         // Cargar reservaciones de las propiedades
-        const { data: reservationsData } = await supabase
-          .from('Reservation')
-          .select('*')
-          .in('homeId', homesData?.map(h => h.id) || []);
+        const homeIds = homesData?.map(h => h.id) || [];
+        if (homeIds.length > 0) {
+          const { data: reservationsData, error: reservationsError } = await supabase
+            .from('Reservation')
+            .select('*')
+            .in('homeId', homeIds)
+            .order('startDate', { ascending: false });
 
-        if (reservationsData) {
-          setReservations(reservationsData);
-          // Calcular ingresos totales
-          const revenue = reservationsData.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-          setTotalRevenue(revenue);
+          if (reservationsError) {
+            console.error('Error cargando reservaciones:', reservationsError);
+            setReservations([]);
+          } else if (reservationsData) {
+            setReservations(reservationsData);
+            // Calcular ingresos totales
+            const revenue = reservationsData.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+            setTotalRevenue(revenue);
+          }
+        } else {
+          setReservations([]);
+          setTotalRevenue(0);
         }
       }
     } catch (error) {
       console.error('Error al cargar datos del anfitrión:', error);
+      setHomes([]);
+      setReservations([]);
+      setTotalRevenue(0);
     } finally {
       setLoading(false);
     }
@@ -78,7 +100,7 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
         {/* Logo */}
         <View style={styles.logoContainer}>
           <Image
-            source={require('../assets/zercalogo.webp')}
+            source={require('../assets/z.webp')}
             style={styles.logo}
             resizeMode="contain"
           />

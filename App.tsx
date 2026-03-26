@@ -43,6 +43,7 @@ import HomeDetailScreen from "./screens/HomeDetailScreen";
 import CheckoutScreen from "./screens/CheckoutScreen";
 import ReservationDetailScreen from "./screens/ReservationDetailScreen";
 import MapSearchScreen from "./screens/MapSearchScreen";
+import HostWithdrawalsScreen from "./screens/HostWithdrawalsScreen";
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -133,6 +134,14 @@ function HostDashboardStack() {
       <Stack.Screen name="ProfileFromDashboard" component={ProfileScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
       <Stack.Screen name="CreateProperty" component={CreatePropertyScreen} />
+    </Stack.Navigator>
+  );
+}
+
+function HostWithdrawalsStack() {
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="HostWithdrawalsList" component={HostWithdrawalsScreen} />
     </Stack.Navigator>
   );
 }
@@ -298,6 +307,16 @@ function HostTabs() {
           headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Feather name="calendar" size={size} color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="Retiros"
+        component={HostWithdrawalsStack}
+        options={{
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Feather name="dollar-sign" size={size} color={color} />
           ),
         }}
       />

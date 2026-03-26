@@ -97,9 +97,11 @@ export default function RegisterScreen({ navigation }: any) {
 
     setLoading(true);
     try {
-      const apiBaseUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+      const rawApiBaseUrl =
+        process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || process.env.EXPO_PUBLIC_API_URL?.trim() || '';
+      const apiBaseUrl = rawApiBaseUrl.replace(/\/+$/, '');
       if (!apiBaseUrl) {
-        throw new Error('Configuración faltante: EXPO_PUBLIC_API_URL');
+        throw new Error('Configuración faltante: EXPO_PUBLIC_API_BASE_URL o EXPO_PUBLIC_API_URL');
       }
 
       const response = await fetch(`${apiBaseUrl}/api/auth/register-mobile`, {
@@ -193,7 +195,7 @@ export default function RegisterScreen({ navigation }: any) {
       if (message.includes('Network request failed')) {
         Alert.alert(
           'Error',
-          'No pudimos conectar con el backend de registro. Verifica EXPO_PUBLIC_API_URL y tu conexión.'
+          'No pudimos conectar con el backend de registro. Verifica EXPO_PUBLIC_API_BASE_URL o EXPO_PUBLIC_API_URL y tu conexión.'
         );
       } else {
         Alert.alert('Error', message || 'Ocurrió un error al crear la cuenta');
