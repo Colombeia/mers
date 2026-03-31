@@ -398,6 +398,22 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   console.log("[App] Componente montado");
 
+  const isInvalidRefreshTokenError = (value: unknown) => {
+    const message =
+      typeof value === "string"
+        ? value
+        : typeof value === "object" && value !== null && "message" in value
+        ? String((value as { message?: unknown }).message ?? "")
+        : "";
+
+    const normalized = message.toLowerCase();
+    return (
+      normalized.includes("invalid refresh token") ||
+      normalized.includes("refresh_token_not_found") ||
+      normalized.includes("refresh token not found")
+    );
+  };
+
   useEffect(() => {
     checkSupabaseConnectivity().then((result) => {
       console.log("[App] Supabase connectivity startup check:", {
@@ -411,13 +427,12 @@ export default function App() {
     // Verificar sesión actual con manejo de errores
     supabase.auth.getSession().then(async ({ data: { session }, error }) => {
       if (error) {
-        console.error('[App] Error al obtener sesión:', error);
-        // Limpiar sesión corrupta si hay error de refresh token
-        if (error.message?.includes('refresh_token_not_found') || 
-            error.message?.includes('Invalid Refresh Token')) {
-          console.log('[App] Limpiando sesión corrupta...');
+        if (isInvalidRefreshTokenError(error)) {
+          console.warn('[App] Sesion expirada o invalida, limpiando credenciales locales...');
           await clearSupabaseSession();
           await supabase.auth.signOut();
+        } else {
+          console.error('[App] Error al obtener sesion:', error);
         }
         setLoading(false);
         return;
@@ -431,9 +446,13 @@ export default function App() {
         setLoading(false);
       }
     }).catch(async (err) => {
-      console.error('[App] Error inesperado al verificar sesión:', err);
-      // Limpiar por si acaso
-      await clearSupabaseSession();
+      if (isInvalidRefreshTokenError(err)) {
+        console.warn('[App] Sesion invalida detectada en verificacion, limpiando credenciales locales...');
+        await clearSupabaseSession();
+        await supabase.auth.signOut();
+      } else {
+        console.error('[App] Error inesperado al verificar sesion:', err);
+      }
       setLoading(false);
     });
 

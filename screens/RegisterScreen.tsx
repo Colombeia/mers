@@ -14,6 +14,7 @@ import {
   Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { supabase } from '../lib/supabase';
 import { UserRole } from '../types';
 
@@ -48,6 +49,35 @@ const ESTADOS: EstadoOption[] = [
   { code: 'YA', label: 'Yaracuy' },
   { code: 'ZU', label: 'Zulia' },
 ];
+
+const getApiBaseUrl = (): string => {
+  const constantsAny = Constants as any;
+  const manifestExtra =
+    constantsAny?.expoConfig?.extra ||
+    constantsAny?.manifest?.extra ||
+    constantsAny?.manifest2?.extra ||
+    constantsAny?.manifest2?.expoClient?.extra ||
+    {};
+
+  const appJsonExtra = (() => {
+    try {
+      return require('../app.json')?.expo?.extra || {};
+    } catch {
+      return {};
+    }
+  })();
+
+  const rawApiBaseUrl =
+    process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    process.env.EXPO_PUBLIC_API_URL?.trim() ||
+    manifestExtra?.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    manifestExtra?.EXPO_PUBLIC_API_URL?.trim() ||
+    appJsonExtra?.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    appJsonExtra?.EXPO_PUBLIC_API_URL?.trim() ||
+    '';
+
+  return rawApiBaseUrl.replace(/\/+$/, '');
+};
 
 export default function RegisterScreen({ navigation }: any) {
   const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
@@ -97,9 +127,7 @@ export default function RegisterScreen({ navigation }: any) {
 
     setLoading(true);
     try {
-      const rawApiBaseUrl =
-        process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || process.env.EXPO_PUBLIC_API_URL?.trim() || '';
-      const apiBaseUrl = rawApiBaseUrl.replace(/\/+$/, '');
+      const apiBaseUrl = getApiBaseUrl();
       if (!apiBaseUrl) {
         throw new Error('Configuración faltante: EXPO_PUBLIC_API_BASE_URL o EXPO_PUBLIC_API_URL');
       }
