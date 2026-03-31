@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import { supabase } from "../lib/supabase";
 import { User, UserRole } from "../types";
 
@@ -22,6 +23,7 @@ interface ProfileScreenProps {
 export default function ProfileScreen({ navigation }: ProfileScreenProps) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   useEffect(() => {
     loadUserProfile();
@@ -51,6 +53,84 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
       console.error("Error al cargar perfil:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleChangeAvatar = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso requerido', 'Necesitamos acceso a tu galería para cambiar la foto de perfil.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+
+    if (result.canceled || !result.assets?.length) return;
+
+    const asset = result.assets[0];
+    const ext = asset.uri.split('.').pop()?.toLowerCase() || 'jpg';
+    const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg';
+
+    setUploadingAvatar(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const userId = sessionData?.session?.user?.id;
+      if (!userId) throw new Error('No hay sesión activa.');
+
+      const timestamp = Date.now();
+      const filePath = `profiles/${userId}-${timestamp}.${ext}`;
+
+      const response = await fetch(asset.uri);
+      const blob = await response.blob();
+      const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(blob);
+      });
+
+      const { error: uploadError } = await supabase.storage
+        .from('images')
+        .upload(filePath, arrayBuffer, { contentType: mimeType, upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data: urlData } = supabase.storage
+        .from('images')
+        .getPublicUrl(filePath);
+
+      const publicUrl = `${urlData.publicUrl}?t=${Date.now()}`;
+
+      const { error: updateError } = await supabase
+        .from('User')
+        .update({ profileImage: publicUrl })
+        .eq('id', userId);
+
+      if (updateError) throw updateError;
+
+      setUser(prev => prev ? { ...prev, profileImage: publicUrl } : prev);
+      Alert.alert('Listo', 'Foto de perfil actualizada correctamente.');
+    } catch (err: any) {
+      const rawMessage = String(err?.message || '');
+      const normalizedMessage = rawMessage.toLowerCase();
+      if (
+        normalizedMessage.includes('row-level security') ||
+        normalizedMessage.includes('violates row-level security')
+      ) {
+        Alert.alert(
+          'Permisos de almacenamiento',
+          'El bucket images no tiene políticas RLS para subir en profiles/. Aplica el script fix-storage-images-profile-rls.sql en Supabase y vuelve a intentar.'
+        );
+      } else {
+        Alert.alert('Error', rawMessage || 'No se pudo subir la foto.');
+      }
+    } finally {
+      setUploadingAvatar(false);
     }
   };
 
@@ -139,9 +219,16 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
       
       {/* Header con Avatar */}
       <View style={styles.header}>
-        <View style={styles.avatarContainer}>
+        <TouchableOpacity
+          style={styles.avatarContainer}
+          onPress={handleChangeAvatar}
+          disabled={uploadingAvatar}
+          activeOpacity={0.85}
+        >
           <View style={styles.avatar}>
-            {user?.profileImage ? (
+            {uploadingAvatar ? (
+              <ActivityIndicator size="large" color="#ffffff" />
+            ) : user?.profileImage ? (
               <Image
                 source={{ uri: user.profileImage }}
                 style={styles.avatarImage}
@@ -150,7 +237,10 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
               <Feather name="user" size={60} color="#ffffff" />
             )}
           </View>
-        </View>
+          <View style={styles.avatarEditBadge}>
+            <Feather name="edit-2" size={14} color="#ffffff" />
+          </View>
+        </TouchableOpacity>
         <Text style={styles.welcomeText}>Hola, Panel de Perfil</Text>
         <Text style={styles.name}>
           {user?.firstName} {user?.lastName}
@@ -280,6 +370,20 @@ const styles = StyleSheet.create({
   },
   avatarContainer: {
     marginBottom: 16,
+    position: 'relative',
+  },
+  avatarEditBadge: {
+    position: 'absolute',
+    bottom: 4,
+    right: 4,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#ea580c',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#ffffff',
   },
   avatar: {
     width: 120,

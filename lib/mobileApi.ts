@@ -1,4 +1,5 @@
 import { appFetch, supabase } from './supabase';
+import Constants from 'expo-constants';
 
 export interface AdminUser {
   id: string;
@@ -33,7 +34,31 @@ const getNumber = (value: unknown): number => {
 };
 
 const getApiBaseUrl = (): string => {
-  const rawUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim() || '';
+  const constantsAny = Constants as any;
+  const manifestExtra =
+    constantsAny?.expoConfig?.extra ||
+    constantsAny?.manifest?.extra ||
+    constantsAny?.manifest2?.extra ||
+    constantsAny?.manifest2?.expoClient?.extra ||
+    {};
+
+  const appJsonExtra = (() => {
+    try {
+      return require('../app.json')?.expo?.extra || {};
+    } catch {
+      return {};
+    }
+  })();
+
+  const rawUrl =
+    process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    process.env.EXPO_PUBLIC_API_URL?.trim() ||
+    manifestExtra?.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    manifestExtra?.EXPO_PUBLIC_API_URL?.trim() ||
+    appJsonExtra?.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    appJsonExtra?.EXPO_PUBLIC_API_URL?.trim() ||
+    '';
+
   return rawUrl.replace(/\/+$/, '');
 };
 
