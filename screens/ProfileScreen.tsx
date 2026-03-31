@@ -116,7 +116,19 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
       setUser(prev => prev ? { ...prev, profileImage: publicUrl } : prev);
       Alert.alert('Listo', 'Foto de perfil actualizada correctamente.');
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'No se pudo subir la foto.');
+      const rawMessage = String(err?.message || '');
+      const normalizedMessage = rawMessage.toLowerCase();
+      if (
+        normalizedMessage.includes('row-level security') ||
+        normalizedMessage.includes('violates row-level security')
+      ) {
+        Alert.alert(
+          'Permisos de almacenamiento',
+          'El bucket images no tiene políticas RLS para subir en profiles/. Aplica el script fix-storage-images-profile-rls.sql en Supabase y vuelve a intentar.'
+        );
+      } else {
+        Alert.alert('Error', rawMessage || 'No se pudo subir la foto.');
+      }
     } finally {
       setUploadingAvatar(false);
     }
