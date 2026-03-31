@@ -187,7 +187,8 @@ function NewWithdrawalModal({ visible, wallets, onClose, onSuccess }: NewWithdra
       Alert.alert('Error', 'Ingresa un monto válido mayor a 0.');
       return;
     }
-    if (numAmount > currentBalance.availableToWithdraw) {
+    // Solo validar balance si tenemos datos reales (> 0); si es 0 el backend valida
+    if (currentBalance.availableToWithdraw > 0 && numAmount > currentBalance.availableToWithdraw) {
       Alert.alert(
         'Error',
         `El monto excede el disponible (${formatCurrencyAmount(

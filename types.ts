@@ -233,6 +233,9 @@ export enum WithdrawalMethod {
 
 /** Resumen de wallet por moneda */
 export interface WalletBalance {
+  totalEarned?: number;
+  totalFee?: number;
+  netEarned?: number;
   availableToWithdraw: number;
   totalWithdrawn: number;
   pendingRelease: number;
@@ -259,6 +262,11 @@ export interface HostWithdrawalsResponse {
     USD: WalletBalance;
     VES: WalletBalance;
   };
+  availableToWithdraw?: number;
+  totalEarned?: number;
+  totalFee?: number;
+  netEarned?: number;
+  totalWithdrawn?: number;
   withdrawals: WithdrawalRequest[];
 }
 
