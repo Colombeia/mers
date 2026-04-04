@@ -1,40 +1,98 @@
 
 import React, { useState } from 'react';
-import { View, Text, Button, ActivityIndicator, TextInput, ScrollView, TouchableOpacity } from 'react-native';
+import {
+  View, Text, ActivityIndicator, TextInput, ScrollView,
+  TouchableOpacity, StyleSheet, Platform,
+} from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+
+const ORANGE = '#ea580c';
+const TOTAL_STEPS = 4;
+
+function StepIndicator({ current }: { current: number }) {
+  return (
+    <View style={s.stepRow}>
+      {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
+        <React.Fragment key={i}>
+          <View style={[s.stepDot, i + 1 <= current ? s.stepDotActive : s.stepDotInactive]}>
+            {i + 1 < current
+              ? <Feather name="check" size={12} color="#fff" />
+              : <Text style={[s.stepNum, i + 1 === current ? s.stepNumActive : s.stepNumInactive]}>{i + 1}</Text>
+            }
+          </View>
+          {i < TOTAL_STEPS - 1 && (
+            <View style={[s.stepLine, i + 1 < current ? s.stepLineActive : s.stepLineInactive]} />
+          )}
+        </React.Fragment>
+      ))}
+    </View>
+  );
+}
+
+function Counter({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <View style={s.counterRow}>
+      <Text style={s.counterLabel}>{label}</Text>
+      <View style={s.counterControls}>
+        <TouchableOpacity style={s.counterBtn} onPress={() => onChange(Math.max(0, value - 1))}>
+          <Feather name="minus" size={16} color={value === 0 ? '#cbd5e1' : ORANGE} />
+        </TouchableOpacity>
+        <Text style={s.counterValue}>{value}</Text>
+        <TouchableOpacity style={s.counterBtn} onPress={() => onChange(value + 1)}>
+          <Feather name="plus" size={16} color={ORANGE} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function NavButtons({ onBack, onNext, nextLabel = 'Siguiente', nextDisabled = false, loading = false }: {
+  onBack?: () => void; onNext: () => void; nextLabel?: string; nextDisabled?: boolean; loading?: boolean;
+}) {
+  return (
+    <View style={s.navRow}>
+      {onBack ? (
+        <TouchableOpacity style={s.backBtn} onPress={onBack}>
+          <Feather name="arrow-left" size={18} color="#64748b" />
+          <Text style={s.backBtnText}>Volver</Text>
+        </TouchableOpacity>
+      ) : <View style={{ flex: 1 }} />}
+      <TouchableOpacity
+        style={[s.nextBtn, nextDisabled && s.nextBtnDisabled]}
+        onPress={onNext}
+        disabled={nextDisabled || loading}
+      >
+        {loading
+          ? <ActivityIndicator color="#fff" size="small" />
+          : <Text style={s.nextBtnText}>{nextLabel}</Text>
+        }
+        {!loading && <Feather name="arrow-right" size={18} color="#fff" style={{ marginLeft: 6 }} />}
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 export default function PropertyCreationFlow() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [categories, setCategories] = useState([]);
-  const [amenities, setAmenities] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedAmenities, setSelectedAmenities] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [amenities, setAmenities] = useState<any[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
+  const [selectedAmenities, setSelectedAmenities] = useState<number[]>([]);
   const [propertyData, setPropertyData] = useState({
-    title: '',
-    description: '',
-    price: '',
-    guests: 0,
-    bedrooms: 0,
-    bathrooms: 0,
-    beds: 0,
-    address: '',
-    city: '',
-    state: '',
-    country: '',
-    lat: '',
-    lng: '',
-    type_id: null,
+    title: '', description: '', price: '',
+    guests: 0, bedrooms: 0, bathrooms: 0, beds: 0,
+    address: '', city: '', state: '', country: '', lat: '', lng: '',
   });
   const [error, setError] = useState('');
 
   React.useEffect(() => {
     async function fetchData() {
       setLoading(true);
-      const { data: types, error: typesError } = await supabase.from('property_types').select('*');
-      const { data: ams, error: amsError } = await supabase.from('Amenity').select('*');
-      console.log('PropertyType:', types, 'error:', typesError);
-      console.log('Amenity:', ams, 'error:', amsError);
+      const { data: types } = await supabase.from('property_types').select('*');
+      const { data: ams } = await supabase.from('Amenity').select('*');
       setCategories(types || []);
       setAmenities(ams || []);
       setLoading(false);
@@ -42,235 +100,301 @@ export default function PropertyCreationFlow() {
     fetchData();
   }, []);
 
-  function nextStep() {
-    setStep(step + 1);
-  }
-  function prevStep() {
-    setStep(step - 1);
+  function set(field: string, value: any) {
+    setPropertyData(prev => ({ ...prev, [field]: value }));
   }
 
   async function handlePublish() {
-    setLoading(true);
+    setSubmitting(true);
     setError('');
     try {
-      // Buscar el nombre de la categoría seleccionada
-      const selectedType = categories.find(cat => cat.id === selectedCategory);
-      const categoryName = selectedType ? selectedType.name : null;
-
+      const selectedType = categories.find(c => c.id === selectedCategory);
       const { data: property, error: propError } = await supabase
         .from('properties')
-        .insert([
-          {
-            ...propertyData,
-            type_id: selectedCategory,
-            categoryName, // Guardar el nombre de la categoría
-          },
-        ])
-        .select()
-        .single();
+        .insert([{ ...propertyData, type_id: selectedCategory, categoryName: selectedType?.name ?? null }])
+        .select().single();
       if (propError) throw propError;
       if (selectedAmenities.length > 0) {
-        const amenitiesRows = selectedAmenities.map((amenity_id) => ({
-          property_id: property.id,
-          amenity_id,
-        }));
-        const { error: amError } = await supabase
-          .from('property_amenities')
-          .insert(amenitiesRows);
+        const rows = selectedAmenities.map(amenity_id => ({ property_id: property.id, amenity_id }));
+        const { error: amError } = await supabase.from('property_amenities').insert(rows);
         if (amError) throw amError;
       }
-      setLoading(false);
+      setSubmitting(false);
       setStep(1);
-      setPropertyData({
-        title: '',
-        description: '',
-        price: '',
-        guests: 0,
-        bedrooms: 0,
-        bathrooms: 0,
-        beds: 0,
-        address: '',
-        city: '',
-        state: '',
-        country: '',
-        lat: '',
-        lng: '',
-        type_id: null,
-      });
+      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', country: '', lat: '', lng: '' });
       setSelectedCategory(null);
       setSelectedAmenities([]);
-      alert('Propiedad publicada correctamente');
-    } catch (e) {
+      alert('¡Propiedad publicada correctamente!');
+    } catch (e: any) {
       setError(e.message || 'Error al publicar');
-      setLoading(false);
+      setSubmitting(false);
     }
   }
 
-  if (loading) return <ActivityIndicator />;
-
-  // Pantalla 1: Categoría
-  if (step === 1) {
+  if (loading) {
     return (
-      <ScrollView style={{ padding: 16 }}>
-        <Text style={{ fontWeight: 'bold', fontSize: 20, marginBottom: 12 }}>¿Cuál de estas describe mejor tu hogar?</Text>
-        {categories.map((cat) => (
-          <TouchableOpacity
-            key={cat.id}
-            style={{
-              backgroundColor: selectedCategory === cat.id ? '#ff6600' : '#eee',
-              padding: 12,
-              marginBottom: 8,
-              borderRadius: 8,
-            }}
-            onPress={() => setSelectedCategory(cat.id)}
-          >
-            <Text style={{ fontSize: 16 }}>{cat.name}</Text>
-          </TouchableOpacity>
-        ))}
-        <Button title="Siguiente" onPress={nextStep} disabled={!selectedCategory} />
-      </ScrollView>
+      <View style={s.centered}>
+        <ActivityIndicator size="large" color={ORANGE} />
+        <Text style={s.loadingText}>Cargando información...</Text>
+      </View>
     );
   }
 
-  // Pantalla 2: Amenidades
-  if (step === 2) {
-    return (
-      <ScrollView style={{ padding: 16 }}>
-        <Text style={{ fontWeight: 'bold', fontSize: 20, marginBottom: 12 }}>¿Qué servicios ofrece tu lugar?</Text>
-        {amenities.map((am) => (
-          <TouchableOpacity
-            key={am.id}
-            style={{
-              backgroundColor: selectedAmenities.includes(am.id) ? '#4caf50' : '#eee',
-              padding: 12,
-              marginBottom: 8,
-              borderRadius: 8,
-            }}
-            onPress={() => {
-              setSelectedAmenities((prev) =>
-                prev.includes(am.id)
-                  ? prev.filter((id) => id !== am.id)
-                  : [...prev, am.id]
+  const stepTitles = [
+    '¿Qué tipo de lugar es?',
+    '¿Qué servicios ofrece?',
+    'Cuéntanos sobre tu espacio',
+    '¿Dónde está ubicado?',
+  ];
+  const stepSubtitles = [
+    'Elige la categoría que mejor describa tu propiedad',
+    'Selecciona todos los que apliquen',
+    'Estos detalles ayudan a los huéspedes a decidir',
+    'La dirección exacta solo se muestra tras reservar',
+  ];
+
+  return (
+    <View style={s.container}>
+      {/* Header con paso */}
+      <View style={s.header}>
+        <StepIndicator current={step} />
+        <Text style={s.stepTitle}>{stepTitles[step - 1]}</Text>
+        <Text style={s.stepSubtitle}>{stepSubtitles[step - 1]}</Text>
+      </View>
+
+      {/* Contenido */}
+      <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false}>
+
+        {/* PASO 1: Categoría */}
+        {step === 1 && (
+          <View style={s.grid}>
+            {categories.map(cat => (
+              <TouchableOpacity
+                key={cat.id}
+                style={[s.categoryCard, selectedCategory === cat.id && s.categoryCardActive]}
+                onPress={() => setSelectedCategory(cat.id)}
+              >
+                <View style={[s.categoryIcon, selectedCategory === cat.id && s.categoryIconActive]}>
+                  <Feather name="home" size={22} color={selectedCategory === cat.id ? '#fff' : '#64748b'} />
+                </View>
+                <Text style={[s.categoryName, selectedCategory === cat.id && s.categoryNameActive]} numberOfLines={2}>
+                  {cat.name}
+                </Text>
+                {selectedCategory === cat.id && (
+                  <View style={s.checkBadge}>
+                    <Feather name="check" size={10} color="#fff" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* PASO 2: Amenidades */}
+        {step === 2 && (
+          <View style={s.amenityList}>
+            {amenities.map(am => {
+              const active = selectedAmenities.includes(am.id);
+              return (
+                <TouchableOpacity
+                  key={am.id}
+                  style={[s.amenityRow, active && s.amenityRowActive]}
+                  onPress={() =>
+                    setSelectedAmenities(prev =>
+                      active ? prev.filter(id => id !== am.id) : [...prev, am.id]
+                    )
+                  }
+                >
+                  <View style={[s.amenityDot, active && s.amenityDotActive]}>
+                    <Feather name="check" size={14} color={active ? '#fff' : 'transparent'} />
+                  </View>
+                  <Text style={[s.amenityText, active && s.amenityTextActive]}>{am.name}</Text>
+                </TouchableOpacity>
               );
-            }}
-          >
-            <Text style={{ fontSize: 16 }}>{am.name}</Text>
-          </TouchableOpacity>
-        ))}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 }}>
-          <Button title="Volver" onPress={prevStep} />
-          <Button title="Siguiente" onPress={nextStep} />
-        </View>
-      </ScrollView>
-    );
-  }
+            })}
+          </View>
+        )}
 
-  // Pantalla 3: Descripción y detalles
-  if (step === 3) {
-    return (
-      <ScrollView style={{ padding: 16 }}>
-        <Text style={{ fontWeight: 'bold', fontSize: 20, marginBottom: 12 }}>Por favor describe tu hogar lo mejor que puedas.</Text>
-        <TextInput
-          placeholder="Nombre de tu propiedad..."
-          value={propertyData.title}
-          onChangeText={text => setPropertyData({ ...propertyData, title: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <TextInput
-          placeholder="Por favor describe tu hogar..."
-          value={propertyData.description}
-          onChangeText={text => setPropertyData({ ...propertyData, description: text })}
-          multiline
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8, height: 80 }}
-        />
-        <TextInput
-          placeholder="Precio por noche en USD"
-          value={propertyData.price}
-          onChangeText={text => setPropertyData({ ...propertyData, price: text })}
-          keyboardType="numeric"
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={{ flex: 1 }}>Huéspedes</Text>
-          <Button title="-" onPress={() => setPropertyData({ ...propertyData, guests: Math.max(0, propertyData.guests - 1) })} />
-          <Text style={{ marginHorizontal: 8 }}>{propertyData.guests}</Text>
-          <Button title="+" onPress={() => setPropertyData({ ...propertyData, guests: propertyData.guests + 1 })} />
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={{ flex: 1 }}>Dormitorios</Text>
-          <Button title="-" onPress={() => setPropertyData({ ...propertyData, bedrooms: Math.max(0, propertyData.bedrooms - 1) })} />
-          <Text style={{ marginHorizontal: 8 }}>{propertyData.bedrooms}</Text>
-          <Button title="+" onPress={() => setPropertyData({ ...propertyData, bedrooms: propertyData.bedrooms + 1 })} />
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={{ flex: 1 }}>Baños</Text>
-          <Button title="-" onPress={() => setPropertyData({ ...propertyData, bathrooms: Math.max(0, propertyData.bathrooms - 1) })} />
-          <Text style={{ marginHorizontal: 8 }}>{propertyData.bathrooms}</Text>
-          <Button title="+" onPress={() => setPropertyData({ ...propertyData, bathrooms: propertyData.bathrooms + 1 })} />
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-          <Text style={{ flex: 1 }}>Camas</Text>
-          <Button title="-" onPress={() => setPropertyData({ ...propertyData, beds: Math.max(0, propertyData.beds - 1) })} />
-          <Text style={{ marginHorizontal: 8 }}>{propertyData.beds}</Text>
-          <Button title="+" onPress={() => setPropertyData({ ...propertyData, beds: propertyData.beds + 1 })} />
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 }}>
-          <Button title="Volver" onPress={prevStep} />
-          <Button title="Siguiente" onPress={nextStep} />
-        </View>
-      </ScrollView>
-    );
-  }
+        {/* PASO 3: Detalles */}
+        {step === 3 && (
+          <View>
+            <Text style={s.inputLabel}>Nombre de la propiedad</Text>
+            <TextInput
+              placeholder="Ej: Apartamento acogedor en el centro"
+              placeholderTextColor="#94a3b8"
+              value={propertyData.title}
+              onChangeText={t => set('title', t)}
+              style={s.input}
+            />
+            <Text style={s.inputLabel}>Descripción</Text>
+            <TextInput
+              placeholder="Describe tu espacio, lo que lo hace especial..."
+              placeholderTextColor="#94a3b8"
+              value={propertyData.description}
+              onChangeText={t => set('description', t)}
+              multiline
+              style={[s.input, s.inputMultiline]}
+            />
+            <Text style={s.inputLabel}>Precio por noche (USD)</Text>
+            <View style={s.priceRow}>
+              <Text style={s.priceCurrency}>$</Text>
+              <TextInput
+                placeholder="0"
+                placeholderTextColor="#94a3b8"
+                value={propertyData.price}
+                onChangeText={t => set('price', t)}
+                keyboardType="numeric"
+                style={[s.input, s.priceInput]}
+              />
+            </View>
 
-  // Pantalla 4: Ubicación
-  if (step === 4) {
-    return (
-      <ScrollView style={{ padding: 16 }}>
-        <Text style={{ fontWeight: 'bold', fontSize: 20, marginBottom: 12 }}>¿Dónde está ubicado tu hogar?</Text>
-        <TextInput
-          placeholder="Dirección exacta"
-          value={propertyData.address}
-          onChangeText={text => setPropertyData({ ...propertyData, address: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <TextInput
-          placeholder="Ciudad"
-          value={propertyData.city}
-          onChangeText={text => setPropertyData({ ...propertyData, city: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <TextInput
-          placeholder="Estado"
-          value={propertyData.state}
-          onChangeText={text => setPropertyData({ ...propertyData, state: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <TextInput
-          placeholder="País"
-          value={propertyData.country}
-          onChangeText={text => setPropertyData({ ...propertyData, country: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <TextInput
-          placeholder="Coordenadas GPS (lat, lng)"
-          value={propertyData.lat}
-          onChangeText={text => setPropertyData({ ...propertyData, lat: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <TextInput
-          placeholder="Coordenadas GPS (lng)"
-          value={propertyData.lng}
-          onChangeText={text => setPropertyData({ ...propertyData, lng: text })}
-          style={{ borderWidth: 1, borderColor: '#ccc', borderRadius: 8, marginBottom: 8, padding: 8 }}
-        />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 }}>
-          <Button title="Volver" onPress={prevStep} />
-          <Button title="Publicar" onPress={handlePublish} />
-        </View>
-        {error ? <Text style={{ color: 'red', marginTop: 8 }}>{error}</Text> : null}
-      </ScrollView>
-    );
-  }
+            <View style={s.divider} />
+            <Text style={s.inputLabel}>Capacidad</Text>
+            <Counter label="Huéspedes" value={propertyData.guests} onChange={v => set('guests', v)} />
+            <Counter label="Dormitorios" value={propertyData.bedrooms} onChange={v => set('bedrooms', v)} />
+            <Counter label="Baños" value={propertyData.bathrooms} onChange={v => set('bathrooms', v)} />
+            <Counter label="Camas" value={propertyData.beds} onChange={v => set('beds', v)} />
+          </View>
+        )}
 
-  return null;
+        {/* PASO 4: Ubicación */}
+        {step === 4 && (
+          <View>
+            <Text style={s.inputLabel}>Dirección exacta</Text>
+            <TextInput placeholder="Calle, número, apartamento..." placeholderTextColor="#94a3b8"
+              value={propertyData.address} onChangeText={t => set('address', t)} style={s.input} />
+            <View style={s.rowInputs}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <Text style={s.inputLabel}>Ciudad</Text>
+                <TextInput placeholder="Ciudad" placeholderTextColor="#94a3b8"
+                  value={propertyData.city} onChangeText={t => set('city', t)} style={s.input} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.inputLabel}>Estado / Dpto.</Text>
+                <TextInput placeholder="Estado" placeholderTextColor="#94a3b8"
+                  value={propertyData.state} onChangeText={t => set('state', t)} style={s.input} />
+              </View>
+            </View>
+            <Text style={s.inputLabel}>País</Text>
+            <TextInput placeholder="País" placeholderTextColor="#94a3b8"
+              value={propertyData.country} onChangeText={t => set('country', t)} style={s.input} />
+            <View style={s.rowInputs}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <Text style={s.inputLabel}>Latitud</Text>
+                <TextInput placeholder="0.000000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                  value={propertyData.lat} onChangeText={t => set('lat', t)} style={s.input} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.inputLabel}>Longitud</Text>
+                <TextInput placeholder="0.000000" placeholderTextColor="#94a3b8" keyboardType="numeric"
+                  value={propertyData.lng} onChangeText={t => set('lng', t)} style={s.input} />
+              </View>
+            </View>
+            {error ? (
+              <View style={s.errorBox}>
+                <Feather name="alert-circle" size={16} color="#dc2626" />
+                <Text style={s.errorText}>{error}</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+
+        <View style={{ height: 20 }} />
+      </ScrollView>
+
+      {/* Navegación inferior */}
+      <View style={s.footer}>
+        <NavButtons
+          onBack={step > 1 ? () => setStep(step - 1) : undefined}
+          onNext={step < TOTAL_STEPS ? () => setStep(step + 1) : handlePublish}
+          nextLabel={step === TOTAL_STEPS ? 'Publicar propiedad' : 'Siguiente'}
+          nextDisabled={step === 1 && !selectedCategory}
+          loading={submitting}
+        />
+      </View>
+    </View>
+  );
 }
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
+  loadingText: { color: '#64748b', fontSize: 15 },
+
+  // Header
+  header: { backgroundColor: '#fff', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  stepTitle: { fontSize: 22, fontWeight: '700', color: '#0f172a', marginTop: 16, letterSpacing: -0.3 },
+  stepSubtitle: { fontSize: 14, color: '#64748b', marginTop: 4 },
+
+  // Step indicator
+  stepRow: { flexDirection: 'row', alignItems: 'center' },
+  stepDot: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  stepDotActive: { backgroundColor: ORANGE },
+  stepDotInactive: { backgroundColor: '#e2e8f0' },
+  stepNum: { fontSize: 12, fontWeight: '700' },
+  stepNumActive: { color: '#fff' },
+  stepNumInactive: { color: '#94a3b8' },
+  stepLine: { flex: 1, height: 2, marginHorizontal: 4 },
+  stepLineActive: { backgroundColor: ORANGE },
+  stepLineInactive: { backgroundColor: '#e2e8f0' },
+
+  // Scroll
+  scroll: { flex: 1 },
+  scrollContent: { padding: 20 },
+
+  // Categorías grid
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  categoryCard: {
+    width: '47%', backgroundColor: '#fff', borderRadius: 14, padding: 16,
+    borderWidth: 2, borderColor: '#e2e8f0', alignItems: 'center', position: 'relative',
+  },
+  categoryCardActive: { borderColor: ORANGE, backgroundColor: '#fff7ed' },
+  categoryIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
+  categoryIconActive: { backgroundColor: ORANGE },
+  categoryName: { fontSize: 13, fontWeight: '600', color: '#334155', textAlign: 'center' },
+  categoryNameActive: { color: ORANGE },
+  checkBadge: { position: 'absolute', top: 8, right: 8, width: 18, height: 18, borderRadius: 9, backgroundColor: ORANGE, justifyContent: 'center', alignItems: 'center' },
+
+  // Amenidades
+  amenityList: { gap: 10 },
+  amenityRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: '#e2e8f0', gap: 14 },
+  amenityRowActive: { borderColor: ORANGE, backgroundColor: '#fff7ed' },
+  amenityDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#cbd5e1', justifyContent: 'center', alignItems: 'center' },
+  amenityDotActive: { backgroundColor: ORANGE, borderColor: ORANGE },
+  amenityText: { fontSize: 15, color: '#334155', fontWeight: '500', flex: 1 },
+  amenityTextActive: { color: ORANGE, fontWeight: '600' },
+
+  // Inputs
+  inputLabel: { fontSize: 13, fontWeight: '600', color: '#475569', marginBottom: 6, marginTop: 14 },
+  input: {
+    backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: Platform.OS === 'ios' ? 14 : 10,
+    fontSize: 15, color: '#0f172a',
+  },
+  inputMultiline: { height: 100, textAlignVertical: 'top', paddingTop: 12 },
+  priceRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, paddingLeft: 14 },
+  priceCurrency: { fontSize: 18, fontWeight: '700', color: '#64748b', marginRight: 4 },
+  priceInput: { flex: 1, borderWidth: 0, paddingLeft: 0 },
+  rowInputs: { flexDirection: 'row' },
+
+  // Counter
+  divider: { height: 1, backgroundColor: '#f1f5f9', marginVertical: 16 },
+  counterRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  counterLabel: { flex: 1, fontSize: 15, color: '#334155', fontWeight: '500' },
+  counterControls: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  counterBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
+  counterValue: { minWidth: 32, textAlign: 'center', fontSize: 16, fontWeight: '700', color: '#0f172a' },
+
+  // Error
+  errorBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fef2f2', borderRadius: 10, padding: 12, marginTop: 12, borderWidth: 1, borderColor: '#fecaca' },
+  errorText: { color: '#dc2626', flex: 1, fontSize: 14 },
+
+  // Footer nav
+  footer: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingHorizontal: 20, paddingVertical: 12 },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  backBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 14, borderRadius: 12, borderWidth: 1.5, borderColor: '#e2e8f0', justifyContent: 'center', backgroundColor: '#fff' },
+  backBtnText: { fontSize: 15, fontWeight: '600', color: '#64748b' },
+  nextBtn: { flex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: ORANGE, paddingVertical: 14, borderRadius: 12 },
+  nextBtnDisabled: { opacity: 0.4 },
+  nextBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+});
