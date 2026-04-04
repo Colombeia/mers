@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -390,6 +391,15 @@ export default function HostWithdrawalsScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
+      {/* Logo */}
+      <View style={styles.logoContainer}>
+        <Image
+          source={require('../assets/zercalogo.webp')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
+
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Retiros</Text>
@@ -483,6 +493,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   retryBtnText: { color: '#fff', fontWeight: '600' },
+
+  logoContainer: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    backgroundColor: '#fff',
+  },
+  logo: {
+    width: 150,
+    height: 75,
+  },
 
   // Header
   header: {

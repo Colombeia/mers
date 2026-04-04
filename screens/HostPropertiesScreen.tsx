@@ -75,6 +75,14 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Logo */}
+      <View style={styles.logoContainer}>
+        <Image
+          source={require('../assets/zercalogo.webp')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
       <Text style={styles.title}>Mis Propiedades Publicadas</Text>
       <Text style={styles.subtitle}>Hola, Gestor de Propiedades</Text>
 
@@ -140,6 +148,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#f8fafc',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  logo: {
+    width: 150,
+    height: 75,
   },
   title: {
     fontSize: 24,

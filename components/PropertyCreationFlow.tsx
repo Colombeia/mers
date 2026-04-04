@@ -31,7 +31,7 @@ export default function PropertyCreationFlow() {
   React.useEffect(() => {
     async function fetchData() {
       setLoading(true);
-      const { data: types, error: typesError } = await supabase.from('PropertyType').select('*');
+      const { data: types, error: typesError } = await supabase.from('property_types').select('*');
       const { data: ams, error: amsError } = await supabase.from('Amenity').select('*');
       console.log('PropertyType:', types, 'error:', typesError);
       console.log('Amenity:', ams, 'error:', amsError);
