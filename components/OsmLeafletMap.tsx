@@ -115,23 +115,11 @@ export default function OsmLeafletMap({
         attributionControl: true,
       }).setView([payload.center.latitude, payload.center.longitude], payload.zoom);
 
-      const cartoLayer = L.tileLayer('https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png', {
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
-      });
-
-      const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
+        subdomains: 'abcd',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       }).addTo(map);
-
-      let switchedToFallback = false;
-      osmLayer.on('tileerror', () => {
-        if (switchedToFallback) return;
-        switchedToFallback = true;
-        map.removeLayer(osmLayer);
-        cartoLayer.addTo(map);
-      });
 
       const post = (message) => {
         if (!window.ReactNativeWebView || !window.ReactNativeWebView.postMessage) return;
