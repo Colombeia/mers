@@ -1,8 +1,9 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TouchableOpacity, Image,
-  ActivityIndicator, StyleSheet,
+  StyleSheet,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { useFocusEffect } from '@react-navigation/native';
 import OsmLeafletMap, { OsmLeafletMarker } from '../components/OsmLeafletMap';
 import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
@@ -163,13 +164,7 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
 
   //  Render 
 
-  if (loading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
     <View style={styles.container}>

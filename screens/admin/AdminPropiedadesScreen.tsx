@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   RefreshControl,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AnimatedSplash } from '../../components';
 import { Feather } from '@expo/vector-icons';
 import { formatCategoryNames, toCategoryNames } from '../../lib/homeCategories';
 import { getPublicImageUrl, supabase } from '../../lib/supabase';
@@ -218,16 +218,7 @@ const AdminPropiedadesScreen = () => {
     </View>
   );
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loaderContainer}>
-          <ActivityIndicator size="large" color="#10b981" />
-          <Text style={styles.loaderText}>Cargando propiedades...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
     <SafeAreaView style={styles.container}>

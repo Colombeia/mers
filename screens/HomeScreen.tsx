@@ -1414,14 +1414,6 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
             </View>
 
             <View style={styles.headerActions}>
-              <TouchableOpacity
-                style={styles.languageButton}
-                activeOpacity={0.88}
-                onPress={handleLanguagePress}
-              >
-                <Feather name="globe" size={18} color="#111827" />
-                <Text style={styles.languageButtonText}>ES</Text>
-              </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.userButton}
@@ -1429,7 +1421,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
                 onPress={handleOpenUserMenu}
               >
                 {currentUser?.profileImage ? (
-                  <Image source={{ uri: currentUser.profileImage }} style={styles.userAvatarImage} />
+                  <Image source={{ uri: getPublicImageUrl(currentUser.profileImage) || currentUser.profileImage }} style={styles.userAvatarImage} />
                 ) : (
                   <Feather name="user" size={20} color="#475569" />
                 )}

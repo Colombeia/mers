@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
   RefreshControl,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AnimatedSplash } from '../../components';
 import { Feather } from '@expo/vector-icons';
 import { AdminUser, fetchAdminUsers } from '../../lib/mobileApi';
 
@@ -206,16 +206,7 @@ const AdminUsuariosScreen = () => {
     </View>
   );
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.loaderContainer}>
-          <ActivityIndicator size="large" color="#3b82f6" />
-          <Text style={styles.loaderText}>Cargando usuarios...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
     <SafeAreaView style={styles.container}>

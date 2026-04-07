@@ -4,15 +4,16 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   Image,
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { getPrimaryCategoryName } from '../lib/homeCategories';
+import { fetchReservationReviewIds } from '../lib/mobileApi';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
-import { User, Home, Favorite, Reservation, PublishStatus } from '../types';
+import { User, Home, Favorite, Reservation, ReservationStatus, PublishStatus } from '../types';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 32;
@@ -26,6 +27,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
   const [homes, setHomes] = useState<Home[]>([]);
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [pendingReviews, setPendingReviews] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
 
@@ -66,6 +68,18 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
 
         if (reservationsData) {
           setReservations(reservationsData);
+
+          // Detectar reservas COMPLETED sin reseña
+          const completedRows = (reservationsData as Reservation[]).filter(
+            (r) => r.status === ReservationStatus.COMPLETED
+          );
+          if (completedRows.length > 0) {
+            fetchReservationReviewIds(completedRows.map((r) => r.id))
+              .then((reviewedSet) => {
+                setPendingReviews(completedRows.filter((r) => !reviewedSet.has(r.id)));
+              })
+              .catch(() => {});
+          }
         }
       }
 
@@ -94,13 +108,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
     }
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   const getCategoryBadgeColor = (categoryName: string | null | undefined) => {
     const category = categoryName?.toUpperCase() || '';
@@ -229,7 +237,40 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
         <Text style={styles.subtitle}>Encuentra tu próximo destino</Text>
       </View>
 
+      {/* Banner reseñas pendientes */}
+      {pendingReviews.length > 0 && (
+        <TouchableOpacity
+          style={styles.reviewBanner}
+          activeOpacity={0.85}
+          onPress={() => navigation.navigate('Reservas')}
+        >
+          <Feather name="star" size={22} color="#f59e0b" style={{ marginRight: 10 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.reviewBannerTitle}>¡Cuéntanos cómo te fue!</Text>
+            <Text style={styles.reviewBannerSubtitle}>
+              Tu opinión ayuda a otros viajeros y es muy importante para los anfitriones.
+            </Text>
+            <View style={styles.reviewBannerPills}>
+              {pendingReviews.slice(0, 2).map((r) => (
+                <View key={r.id} style={styles.reviewBannerPill}>
+                  <Feather name="star" size={11} color="#ea580c" />
+                  <Text style={styles.reviewBannerPillText} numberOfLines={1}>
+                    {(r as any).home?.title || 'Propiedad'}
+                  </Text>
+                </View>
+              ))}
+              {pendingReviews.length > 2 && (
+                <View style={styles.reviewBannerPill}>
+                  <Text style={styles.reviewBannerPillText}>+{pendingReviews.length - 2} más</Text>
+                </View>
+              )}
+            </View>
+          </View>
+        </TouchableOpacity>
+      )}
+
       <View style={styles.statsContainer}>
+
         <View style={styles.statCard}>
           <View style={styles.statIconContainer}>
             <Feather name="calendar" size={20} color="#ea580c" />
@@ -329,6 +370,52 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     gap: 12,
     backgroundColor: '#ffffff',
+  },
+  reviewBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 14,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 4,
+    padding: 14,
+  },
+  reviewBannerTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#c2410c',
+    marginBottom: 3,
+  },
+  reviewBannerSubtitle: {
+    fontSize: 12,
+    color: '#92400e',
+    lineHeight: 17,
+    marginBottom: 8,
+  },
+  reviewBannerPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  reviewBannerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ffedd5',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    maxWidth: 160,
+  },
+  reviewBannerPillText: {
+    fontSize: 12,
+    color: '#ea580c',
+    fontWeight: '600',
   },
   statCard: {
     flex: 1,

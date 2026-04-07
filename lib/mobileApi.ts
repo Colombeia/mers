@@ -310,6 +310,171 @@ const fetchAdminUsersFromSupabaseFallback = async (): Promise<AdminUser[]> => {
   return usersWithCounts;
 };
 
+// ─── Reviews ─────────────────────────────────────────────────────────────────
+
+export interface ReviewWithUser {
+  id: string;
+  rating: number;
+  comment: string;
+  stayStartDate?: string | null;
+  stayEndDate?: string | null;
+  hostReply?: string | null;
+  hostReplyAt?: string | null;
+  createdAt: string;
+  homeId?: string | null;
+  userId?: string | null;
+  reservationId?: string | null;
+  user?: { firstName: string; lastName: string; profileImage?: string | null } | null;
+  home?: { title?: string | null; photo?: string | null } | null;
+}
+
+export interface HomeReviewStats {
+  avgRating: number;
+  reviewCount: number;
+  distribution: Record<number, number>;
+  reviews: ReviewWithUser[];
+}
+
+export async function fetchHomeReviews(homeId: string): Promise<HomeReviewStats> {
+  // Obtener últimas 10 reseñas con datos de usuario
+  const { data: recent, error: recentErr } = await supabase
+    .from('Review')
+    .select('*, user:User(firstName, lastName, profileImage)')
+    .eq('homeId', homeId)
+    .order('createdAt', { ascending: false })
+    .limit(10);
+
+  if (recentErr) throw recentErr;
+
+  // Obtener todos los ratings para distribución y promedio
+  const { data: allRatings, error: allErr } = await supabase
+    .from('Review')
+    .select('rating')
+    .eq('homeId', homeId);
+
+  if (allErr) throw allErr;
+
+  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let total = 0;
+  (allRatings || []).forEach((r: { rating: number }) => {
+    distribution[r.rating] = (distribution[r.rating] || 0) + 1;
+    total += r.rating;
+  });
+
+  const reviewCount = (allRatings || []).length;
+  const avgRating = reviewCount > 0 ? total / reviewCount : 0;
+
+  return { avgRating, reviewCount, distribution, reviews: (recent || []) as ReviewWithUser[] };
+}
+
+export async function fetchUserReviews(): Promise<ReviewWithUser[]> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.id) throw new Error('No autenticado');
+
+  const { data, error } = await supabase
+    .from('Review')
+    .select('*, home:Home(title, photo)')
+    .eq('userId', user.id)
+    .order('createdAt', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as ReviewWithUser[];
+}
+
+export async function fetchHostReviews(): Promise<ReviewWithUser[]> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.id) throw new Error('No autenticado');
+
+  // Obtener IDs de propiedades del host
+  const { data: homes, error: homesErr } = await supabase
+    .from('Home')
+    .select('id')
+    .eq('userId', user.id);
+
+  if (homesErr) throw homesErr;
+
+  const homeIds = (homes || []).map((h: { id: string }) => h.id);
+  if (homeIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from('Review')
+    .select('*, user:User(firstName, lastName, profileImage), home:Home(title, photo)')
+    .in('homeId', homeIds)
+    .order('createdAt', { ascending: false });
+
+  if (error) throw error;
+  return (data || []) as ReviewWithUser[];
+}
+
+export async function fetchReservationReviewIds(reservationIds: string[]): Promise<Set<string>> {
+  if (reservationIds.length === 0) return new Set();
+
+  // Consultar Reservation con join a Review — así evitamos RLS de Review
+  // El usuario puede leer SUS reservas, y el join trae la Review asociada
+  const { data } = await supabase
+    .from('Reservation')
+    .select('id, Review(id)')
+    .in('id', reservationIds);
+
+  const reviewed = new Set<string>();
+  (data || []).forEach((r: { id: string; Review: any }) => {
+    // Review puede ser objeto o array según la relación en Supabase
+    const hasReview = Array.isArray(r.Review) ? r.Review.length > 0 : !!r.Review;
+    if (hasReview) reviewed.add(r.id);
+  });
+
+  return reviewed;
+}
+
+export async function createReview(payload: {
+  reservationId: string;
+  rating: number;
+  comment: string;
+}): Promise<ReviewWithUser> {
+  const token = await getSessionAccessToken();
+  const apiBase = getApiBaseUrl();
+
+  const res = await appFetch(`${apiBase}/api/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+
+  const text = await res.text();
+  const json = parseApiPayload(text);
+
+  if (!res.ok) {
+    console.warn('[createReview] Error servidor:', res.status, JSON.stringify(json));
+    throw new Error(getMessageFromPayload(json) || `Error ${res.status}`);
+  }
+
+  if (isRecord(json) && isRecord(json.review)) return json.review as unknown as ReviewWithUser;
+  throw new Error('Respuesta inesperada del servidor');
+}
+
+export async function replyReview(reviewId: string, hostReply: string): Promise<ReviewWithUser> {
+  const token = await getSessionAccessToken();
+  const apiBase = getApiBaseUrl();
+
+  const res = await appFetch(`${apiBase}/api/review/${reviewId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ hostReply }),
+  });
+
+  const text = await res.text();
+  const json = parseApiPayload(text);
+
+  if (!res.ok) {
+    throw new Error(getMessageFromPayload(json) || `Error ${res.status}`);
+  }
+
+  if (isRecord(json) && isRecord(json.review)) return json.review as unknown as ReviewWithUser;
+  throw new Error('Respuesta inesperada del servidor');
+}
+
+// ─── Admin Users ──────────────────────────────────────────────────────────────
+
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
   const apiBaseUrl = getApiBaseUrl();
 

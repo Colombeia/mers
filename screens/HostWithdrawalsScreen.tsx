@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import {
@@ -368,14 +369,7 @@ export default function HostWithdrawalsScreen({ navigation }: Props) {
     loadData();
   };
 
-  if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#ea580c" />
-        <Text style={styles.loadingText}>Cargando retiros…</Text>
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   if (error) {
     return (

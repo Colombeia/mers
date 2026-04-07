@@ -4,13 +4,13 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  ActivityIndicator,
   TouchableOpacity,
   TextInput,
   Alert,
   FlatList,
   Modal,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { Banner } from '../types';
@@ -169,13 +169,7 @@ export default function BanerDashboardScreen() {
     ]);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#FF7043" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   const activeBanners = banners.filter(b => {
     const today = new Date().toISOString().split('T')[0];

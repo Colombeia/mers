@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   SafeAreaView,
@@ -11,6 +10,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
+import { fetchHomeReviews, HomeReviewStats, ReviewWithUser } from '../lib/mobileApi';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home, PublishStatus, Reservation, ReservationStatus, UserRole } from '../types';
@@ -74,6 +75,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
   const [loading, setLoading] = useState(true);
   const [isFavorite, setIsFavorite] = useState(false);
   const [guests, setGuests] = useState(1);
+  const [reviewStats, setReviewStats] = useState<HomeReviewStats | null>(null);
 
   const [currentMonth, setCurrentMonth] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -156,6 +158,11 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
       });
 
       setOccupiedDateKeys(blockedDays);
+
+      // Cargar reseñas en paralelo (no bloquea si falla)
+      fetchHomeReviews(homeId)
+        .then(setReviewStats)
+        .catch((err) => console.warn('[HomeDetail] Error cargando reseñas:', err));
     } catch (error) {
       console.error('Error cargando detalle:', error);
       Alert.alert('Error', 'No se pudo cargar la propiedad');
@@ -332,13 +339,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
     }
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   if (!home) {
     return (
@@ -388,8 +389,14 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
             <Text style={styles.title}>{home.title || 'Sin título'}</Text>
             <View style={styles.ratingContainer}>
               <Feather name="star" size={16} color="#fbbf24" />
-              <Text style={styles.ratingText}>4.9</Text>
-              <Text style={styles.reviewsText}>48 reseñas</Text>
+              <Text style={styles.ratingText}>
+                {reviewStats && reviewStats.reviewCount > 0
+                  ? reviewStats.avgRating.toFixed(1)
+                  : '—'}
+              </Text>
+              <Text style={styles.reviewsText}>
+                {reviewStats ? `${reviewStats.reviewCount} reseñas` : 'Sin reseñas'}
+              </Text>
             </View>
           </View>
 
@@ -588,6 +595,74 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
               <Text style={styles.summaryTotalValue}>{formatMoney(total)}</Text>
             </View>
           </View>
+
+          {/* Reseñas */}
+          {reviewStats && reviewStats.reviewCount > 0 && (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <View style={styles.reviewsHeader}>
+                  <Text style={styles.sectionTitle}>Reseñas</Text>
+                  <View style={styles.reviewsAvgBadge}>
+                    <Feather name="star" size={14} color="#fbbf24" />
+                    <Text style={styles.reviewsAvgText}>
+                      {reviewStats.avgRating.toFixed(1)} · {reviewStats.reviewCount}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Barra de distribución */}
+                {([5, 4, 3, 2, 1] as const).map((star) => {
+                  const count = reviewStats.distribution[star] || 0;
+                  const pct = reviewStats.reviewCount > 0 ? count / reviewStats.reviewCount : 0;
+                  return (
+                    <View key={star} style={styles.distRow}>
+                      <Text style={styles.distLabel}>{star}</Text>
+                      <Feather name="star" size={11} color="#fbbf24" style={{ marginRight: 6 }} />
+                      <View style={styles.distBarBg}>
+                        <View style={[styles.distBarFill, { width: `${Math.round(pct * 100)}%` as any }]} />
+                      </View>
+                      <Text style={styles.distCount}>{count}</Text>
+                    </View>
+                  );
+                })}
+
+                {/* Lista de reseñas */}
+                {reviewStats.reviews.map((review: ReviewWithUser) => (
+                  <View key={review.id} style={styles.reviewCard}>
+                    <View style={styles.reviewTopRow}>
+                      <View style={styles.reviewAvatar}>
+                        <Text style={styles.reviewAvatarText}>
+                          {(review.user?.firstName?.[0] || '?').toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.reviewAuthor}>
+                          {review.user?.firstName || 'Huésped'} {review.user?.lastName?.[0] || ''}.
+                        </Text>
+                        <Text style={styles.reviewDate}>
+                          {new Date(review.createdAt).toLocaleDateString('es-VE', { month: 'short', year: 'numeric' })}
+                        </Text>
+                      </View>
+                      <View style={styles.reviewStars}>
+                        {([1, 2, 3, 4, 5] as const).map((s) => (
+                          <Feather key={s} name="star" size={12}
+                            color={s <= review.rating ? '#fbbf24' : '#e2e8f0'} />
+                        ))}
+                      </View>
+                    </View>
+                    <Text style={styles.reviewComment}>{review.comment}</Text>
+                    {review.hostReply && (
+                      <View style={styles.hostReplyBox}>
+                        <Text style={styles.hostReplyLabel}>Respuesta del anfitrión</Text>
+                        <Text style={styles.hostReplyText}>{review.hostReply}</Text>
+                      </View>
+                    )}
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
 
           <View style={{ height: 100 }} />
         </View>
@@ -916,6 +991,119 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#e2e8f0',
     marginVertical: 8,
+  },
+  // ─── Reseñas ───────────────────────────────────────────────
+  reviewsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  reviewsAvgBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  reviewsAvgText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  distRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  distLabel: {
+    fontSize: 12,
+    color: '#64748b',
+    width: 12,
+    textAlign: 'right',
+    marginRight: 4,
+  },
+  distBarBg: {
+    flex: 1,
+    height: 6,
+    backgroundColor: '#e2e8f0',
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginRight: 6,
+  },
+  distBarFill: {
+    height: 6,
+    backgroundColor: '#fbbf24',
+    borderRadius: 3,
+  },
+  distCount: {
+    fontSize: 11,
+    color: '#64748b',
+    width: 20,
+    textAlign: 'right',
+  },
+  reviewCard: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 12,
+  },
+  reviewTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  reviewAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ea580c',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewAvatarText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  reviewAuthor: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0f172a',
+  },
+  reviewDate: {
+    fontSize: 11,
+    color: '#94a3b8',
+    marginTop: 1,
+  },
+  reviewStars: {
+    flexDirection: 'row',
+    gap: 2,
+  },
+  reviewComment: {
+    fontSize: 13,
+    color: '#334155',
+    lineHeight: 19,
+  },
+  hostReplyBox: {
+    backgroundColor: '#fff7ed',
+    borderRadius: 8,
+    padding: 10,
+    marginTop: 10,
+    borderLeftWidth: 3,
+    borderLeftColor: '#ea580c',
+  },
+  hostReplyLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#ea580c',
+    marginBottom: 3,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  hostReplyText: {
+    fontSize: 13,
+    color: '#334155',
+    lineHeight: 18,
   },
   summaryTotalLabel: {
     fontSize: 16,

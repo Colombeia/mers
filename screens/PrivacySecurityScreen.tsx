@@ -5,6 +5,8 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  SafeAreaView,
+  Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
@@ -14,7 +16,17 @@ interface PrivacySecurityScreenProps {
 
 export default function PrivacySecurityScreen({ navigation }: PrivacySecurityScreenProps) {
   return (
+    <SafeAreaView style={styles.safeArea}>
     <ScrollView style={styles.container}>
+      {/* Logo */}
+      <View style={styles.logoContainer}>
+        <Image
+          source={require('../assets/zercalogo.webp')}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+      </View>
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
@@ -84,13 +96,28 @@ export default function PrivacySecurityScreen({ navigation }: PrivacySecurityScr
 
       <View style={styles.spacer} />
     </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+  },
+  logoContainer: {
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  logo: {
+    width: 150,
+    height: 75,
   },
   header: {
     backgroundColor: '#ffffff',

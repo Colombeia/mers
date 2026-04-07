@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { Home, Payment, PaymentStatus, Reservation, ReservationStatus } from '../types';
@@ -146,13 +147,7 @@ export default function ReservationDetailScreen({ route, navigation }: Reservati
     ]);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   if (!reservation) {
     return (

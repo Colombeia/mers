@@ -10,10 +10,12 @@ import {
   Image,
   Linking,
 } from "react-native";
+import { AnimatedSplash } from '../components';
+import { useAppMode } from '../lib/AppModeContext';
 import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import { supabase } from "../lib/supabase";
+import { supabase, getPublicImageUrl } from "../lib/supabase";
 import { User, UserRole } from "../types";
 
 interface ProfileScreenProps {
@@ -24,6 +26,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const { userRole: realRole, viewMode, setViewMode } = useAppMode();
 
   useEffect(() => {
     loadUserProfile();
@@ -198,13 +201,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
     return roleColors[role];
   };
 
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
     <ScrollView style={styles.container}>
@@ -230,7 +227,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
               <ActivityIndicator size="large" color="#ffffff" />
             ) : user?.profileImage ? (
               <Image
-                source={{ uri: user.profileImage }}
+                source={{ uri: getPublicImageUrl(user.profileImage) || user.profileImage }}
                 style={styles.avatarImage}
               />
             ) : (
@@ -330,7 +327,70 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
           <Text style={styles.menuText}>Ayuda y Soporte</Text>
           <Feather name="chevron-right" size={20} color="#cbd5e1" />
         </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => navigation?.navigate('Reviews')}
+        >
+          <Feather name="star" size={20} color="#64748b" />
+          <Text style={styles.menuText}>Mis Reseñas</Text>
+          <Feather name="chevron-right" size={20} color="#cbd5e1" />
+        </TouchableOpacity>
       </View>
+
+      {/* Toggle modo Host / Huésped — solo visible para usuarios HOST */}
+      {realRole === UserRole.HOST && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Modo de uso</Text>
+          <View style={styles.modeToggleRow}>
+            <TouchableOpacity
+              style={[
+                styles.modeToggleBtn,
+                viewMode === 'guest' && styles.modeToggleBtnActive,
+              ]}
+              onPress={() => setViewMode('guest')}
+              activeOpacity={0.8}
+            >
+              <Feather
+                name="search"
+                size={18}
+                color={viewMode === 'guest' ? '#ffffff' : '#64748b'}
+              />
+              <Text
+                style={[
+                  styles.modeToggleBtnText,
+                  viewMode === 'guest' && styles.modeToggleBtnTextActive,
+                ]}
+              >
+                Modo Huésped
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.modeToggleBtn,
+                viewMode === 'host' && styles.modeToggleBtnActive,
+              ]}
+              onPress={() => setViewMode('host')}
+              activeOpacity={0.8}
+            >
+              <Feather
+                name="home"
+                size={18}
+                color={viewMode === 'host' ? '#ffffff' : '#64748b'}
+              />
+              <Text
+                style={[
+                  styles.modeToggleBtnText,
+                  viewMode === 'host' && styles.modeToggleBtnTextActive,
+                ]}
+              >
+                Modo Anfitrión
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* Botón de Cerrar Sesión */}
       <View style={styles.section}>
@@ -355,6 +415,7 @@ const styles = StyleSheet.create({
   logoContainer: {
     alignItems: "center",
     paddingVertical: 12,
+    backgroundColor: "#ffffff",
   },
   logo: {
     width: 150,
@@ -472,6 +533,34 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: "#f1f5f9",
+  },
+  modeToggleRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  modeToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  modeToggleBtnActive: {
+    backgroundColor: '#ea580c',
+    borderColor: '#ea580c',
+  },
+  modeToggleBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  modeToggleBtnTextActive: {
+    color: '#ffffff',
   },
   menuText: {
     flex: 1,

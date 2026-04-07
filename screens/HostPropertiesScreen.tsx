@@ -4,10 +4,10 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  ActivityIndicator,
   TouchableOpacity,
   Image,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
@@ -65,16 +65,10 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
     navigation.getParent()?.navigate('Dashboard');
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container}>
       {/* Logo */}
       <View style={styles.logoContainer}>
         <Image
@@ -83,6 +77,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
           resizeMode="contain"
         />
       </View>
+      <View style={styles.content}>
       <Text style={styles.title}>Mis Propiedades Publicadas</Text>
       <Text style={styles.subtitle}>Hola, Gestor de Propiedades</Text>
 
@@ -130,6 +125,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
           );
         })
       )}
+      </View>
     </ScrollView>
   );
 }
@@ -152,6 +148,7 @@ const styles = StyleSheet.create({
   logoContainer: {
     alignItems: 'center',
     paddingVertical: 12,
+    backgroundColor: '#fff',
   },
   logo: {
     width: 150,

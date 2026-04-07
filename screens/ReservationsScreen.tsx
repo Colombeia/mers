@@ -1,17 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { createReview, fetchReservationReviewIds } from '../lib/mobileApi';
 import { Home, Reservation, ReservationStatus } from '../types';
 
 const statusMeta: Record<ReservationStatus, { label: string; color: string; bg: string }> = {
@@ -38,10 +43,22 @@ interface ReservationsScreenProps {
   navigation: any;
 }
 
+interface ReviewModal {
+  visible: boolean;
+  reservationId: string;
+  homeTitle: string;
+}
+
 export default function ReservationsScreen({ navigation }: ReservationsScreenProps) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [reservations, setReservations] = useState<ReservationWithHome[]>([]);
+  const [reviewedIds, setReviewedIds] = useState<Set<string>>(new Set());
+  const [reviewModal, setReviewModal] = useState<ReviewModal | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState<'activas' | 'completadas'>('activas');
 
   const loadReservations = React.useCallback(async () => {
     try {
@@ -86,6 +103,16 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
       }));
 
       setReservations(merged);
+
+      // Cargar qué reservas COMPLETED ya tienen reseña
+      const completedIds = rows
+        .filter((r) => r.status === ReservationStatus.COMPLETED)
+        .map((r) => r.id);
+      if (completedIds.length > 0) {
+        fetchReservationReviewIds(completedIds)
+          .then(setReviewedIds)
+          .catch((err) => console.warn('[Reservations] reviewedIds:', err));
+      }
     } catch (error) {
       console.error('Error cargando reservas:', error);
       setReservations([]);
@@ -117,15 +144,17 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
     [reservations]
   );
 
-  if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  const filteredReservations = useMemo(() => {
+    if (activeTab === 'completadas') {
+      return reservations.filter((r) => r.status === ReservationStatus.COMPLETED || r.status === ReservationStatus.CANCELLED);
+    }
+    return reservations.filter((r) => r.status === ReservationStatus.PENDING || r.status === ReservationStatus.CONFIRMED);
+  }, [reservations, activeTab]);
+
+  if (loading) return <AnimatedSplash />;
 
   return (
+    <>
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
@@ -143,14 +172,48 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
       <Text style={styles.title}>Mis Reservas</Text>
       <Text style={styles.subtitle}>Hola, Panel de Reservas</Text>
 
-      {reservations.length === 0 ? (
+      {/* Tabs */}
+      <View style={styles.tabRow}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'activas' && styles.tabActive]}
+          onPress={() => setActiveTab('activas')}
+        >
+          <Text style={[styles.tabText, activeTab === 'activas' && styles.tabTextActive]}>Activas</Text>
+          {reservations.filter(r => r.status === ReservationStatus.PENDING || r.status === ReservationStatus.CONFIRMED).length > 0 && (
+            <View style={[styles.tabBadge, activeTab === 'activas' && styles.tabBadgeActive]}>
+              <Text style={[styles.tabBadgeText, activeTab === 'activas' && styles.tabBadgeTextActive]}>
+                {reservations.filter(r => r.status === ReservationStatus.PENDING || r.status === ReservationStatus.CONFIRMED).length}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'completadas' && styles.tabActive]}
+          onPress={() => setActiveTab('completadas')}
+        >
+          <Text style={[styles.tabText, activeTab === 'completadas' && styles.tabTextActive]}>Historial</Text>
+          {reservations.filter(r => r.status === ReservationStatus.COMPLETED || r.status === ReservationStatus.CANCELLED).length > 0 && (
+            <View style={[styles.tabBadge, activeTab === 'completadas' && styles.tabBadgeActive]}>
+              <Text style={[styles.tabBadgeText, activeTab === 'completadas' && styles.tabBadgeTextActive]}>
+                {reservations.filter(r => r.status === ReservationStatus.COMPLETED || r.status === ReservationStatus.CANCELLED).length}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {filteredReservations.length === 0 ? (
         <View style={styles.emptyCard}>
           <Feather name="calendar" size={36} color="#94a3b8" />
-          <Text style={styles.emptyTitle}>No tienes reservas aún</Text>
-          <Text style={styles.emptyText}>Cuando reserves una propiedad aparecerá aquí.</Text>
+          <Text style={styles.emptyTitle}>
+            {activeTab === 'activas' ? 'No tienes reservas activas' : 'Sin historial aún'}
+          </Text>
+          <Text style={styles.emptyText}>
+            {activeTab === 'activas' ? 'Cuando reserves una propiedad aparecerá aquí.' : 'Las reservas completadas y canceladas aparecen aquí.'}
+          </Text>
         </View>
       ) : (
-        reservations.map((reservation) => {
+        filteredReservations.map((reservation) => {
           const meta = statusMeta[reservation.status as ReservationStatus] || statusMeta.PENDING;
           const image = getImageUrl(reservation.home?.photo);
           return (
@@ -186,12 +249,122 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
                   <Text style={styles.nightsText}>{reservation.nights} noches</Text>
                   <Text style={styles.totalText}>{formatMoney(reservation.totalAmount || 0)}</Text>
                 </View>
+
+                {String(reservation.status).toUpperCase() === 'COMPLETED' &&
+                  !reviewedIds.has(reservation.id) && (
+                    <TouchableOpacity
+                      style={styles.reviewBtn}
+                      onPress={() => {
+                        setReviewRating(5);
+                        setReviewComment('');
+                        setReviewModal({
+                          visible: true,
+                          reservationId: reservation.id,
+                          homeTitle: reservation.home?.title || 'Propiedad',
+                        });
+                      }}
+                    >
+                      <Feather name="star" size={14} color="#fff" />
+                      <Text style={styles.reviewBtnText}>Dejar reseña</Text>
+                    </TouchableOpacity>
+                  )}
               </View>
             </TouchableOpacity>
           );
         })
       )}
     </ScrollView>
+
+    {/* Modal de reseña */}
+    <Modal
+      visible={!!reviewModal?.visible}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setReviewModal(null)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalBox}>
+          <Text style={styles.modalTitle}>Calificar estadía</Text>
+          {reviewModal && (
+            <Text style={styles.modalSubtitle}>{reviewModal.homeTitle}</Text>
+          )}
+
+          {/* Estrellas */}
+          <View style={styles.starRow}>
+            {([1, 2, 3, 4, 5] as const).map((star) => (
+              <TouchableOpacity key={star} onPress={() => setReviewRating(star)}>
+                <Feather
+                  name="star"
+                  size={32}
+                  color={star <= reviewRating ? '#fbbf24' : '#e2e8f0'}
+                  style={{ marginHorizontal: 4 }}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Comentario */}
+          <TextInput
+            style={styles.commentInput}
+            placeholder="Comparte tu experiencia (mínimo 10 caracteres)"
+            placeholderTextColor="#94a3b8"
+            multiline
+            numberOfLines={4}
+            maxLength={2000}
+            value={reviewComment}
+            onChangeText={setReviewComment}
+          />
+          <Text style={styles.charCount}>{reviewComment.length} / 2000</Text>
+
+          <View style={styles.modalActions}>
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              onPress={() => setReviewModal(null)}
+              disabled={submitting}
+            >
+              <Text style={styles.cancelBtnText}>Cancelar</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.submitBtn, submitting && { opacity: 0.6 }]}
+              disabled={submitting || reviewComment.trim().length < 10}
+              onPress={async () => {
+                if (!reviewModal) return;
+                setSubmitting(true);
+                try {
+                  await createReview({
+                    reservationId: reviewModal.reservationId,
+                    rating: reviewRating,
+                    comment: reviewComment.trim(),
+                  });
+                  setReviewedIds((prev) => new Set([...prev, reviewModal.reservationId]));
+                  setReviewModal(null);
+                  Alert.alert('¡Gracias!', 'Tu reseña fue publicada.');
+                } catch (err: any) {
+                  const msg = err?.message || 'No se pudo enviar la reseña.';
+                  if (msg.toLowerCase().includes('ya')) {
+                    // Reserva ya reseñada
+                    setReviewedIds((prev) => new Set([...prev, reviewModal.reservationId]));
+                    setReviewModal(null);
+                  } else {
+                    Alert.alert('Error', msg);
+                  }
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <Text style={styles.submitBtnText}>Publicar reseña</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -231,6 +404,57 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     fontSize: 14,
     color: '#64748b',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 16,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: 9,
+    gap: 6,
+  },
+  tabActive: {
+    backgroundColor: '#ffffff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#94a3b8',
+  },
+  tabTextActive: {
+    color: '#ea580c',
+  },
+  tabBadge: {
+    backgroundColor: '#e2e8f0',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    minWidth: 20,
+    alignItems: 'center',
+  },
+  tabBadgeActive: {
+    backgroundColor: '#fff7ed',
+  },
+  tabBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#94a3b8',
+  },
+  tabBadgeTextActive: {
+    color: '#ea580c',
   },
   emptyCard: {
     marginTop: 24,
@@ -313,5 +537,97 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     color: '#ea580c',
+  },
+  reviewBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#ea580c',
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  reviewBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  // ─── Modal ───────────────────────────────────────────────
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalBox: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 24,
+    paddingBottom: 36,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0f172a',
+    textAlign: 'center',
+  },
+  modalSubtitle: {
+    fontSize: 14,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 16,
+  },
+  starRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  commentInput: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 14,
+    color: '#0f172a',
+    minHeight: 100,
+    textAlignVertical: 'top',
+  },
+  charCount: {
+    textAlign: 'right',
+    fontSize: 11,
+    color: '#94a3b8',
+    marginTop: 4,
+    marginBottom: 18,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cancelBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  cancelBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  submitBtn: {
+    flex: 2,
+    backgroundColor: '#ea580c',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  submitBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#fff',
   },
 });

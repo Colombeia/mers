@@ -4,7 +4,9 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Feather } from "@expo/vector-icons";
 import React, { useState, useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { AnimatedSplash } from "./components";
+import { AppModeContext, ViewMode } from "./lib/AppModeContext";
 import {
   supabase,
   clearSupabaseSession,
@@ -31,6 +33,7 @@ import ProfileScreen from "./screens/ProfileScreen";
 import NotificationsScreen from "./screens/NotificationsScreen";
 import EditProfileScreen from "./screens/EditProfileScreen";
 import PrivacySecurityScreen from "./screens/PrivacySecurityScreen";
+import ReviewsScreen from "./screens/ReviewsScreen";
 import ChangePasswordScreen from "./screens/ChangePasswordScreen";
 import TwoFactorScreen from "./screens/TwoFactorScreen";
 import ActiveSessionsScreen from "./screens/ActiveSessionsScreen";
@@ -166,6 +169,7 @@ function ProfileStack() {
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
       <Stack.Screen name="TwoFactor" component={TwoFactorScreen} />
       <Stack.Screen name="ActiveSessions" component={ActiveSessionsScreen} />
+      <Stack.Screen name="Reviews" component={ReviewsScreen} />
     </Stack.Navigator>
   );
 }
@@ -292,16 +296,6 @@ function HostTabs() {
         }}
       />
       <Tab.Screen
-        name="Reservas"
-        component={ReservationsStack}
-        options={{
-          headerShown: false,
-          tabBarIcon: ({ color, size }) => (
-            <Feather name="calendar" size={size} color={color} />
-          ),
-        }}
-      />
-      <Tab.Screen
         name="Retiros"
         component={HostWithdrawalsStack}
         options={{
@@ -387,6 +381,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<ViewMode>('guest');
   console.log("[App] Componente montado");
 
   const isInvalidRefreshTokenError = (value: unknown) => {
@@ -483,7 +478,10 @@ export default function App() {
 
       if (data && data.role) {
         console.log('[App] Rol encontrado:', data.role);
-        setUserRole(data.role as UserRole);
+        const role = data.role as UserRole;
+        setUserRole(role);
+        // Los HOST arrancan en modo host; el resto en modo guest
+        setViewMode(role === UserRole.HOST ? 'host' : 'guest');
         setIsAuthenticated(true);
       } else {
         console.warn("[App] Usuario no encontrado en tabla User, usando rol por defecto GUEST");
@@ -502,21 +500,18 @@ export default function App() {
   };
 
   if (loading) {
-    console.log('[App] Mostrando ActivityIndicator, loading:', loading);
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
+    console.log('[App] Mostrando splash animado, loading:', loading);
+    return <AnimatedSplash />;
   }
 
   // Determinar qué navegación mostrar según el rol
   const getDashboardByRole = () => {
+    if (userRole === UserRole.HOST) {
+      return viewMode === 'host' ? <HostTabs /> : <GuestTabs />;
+    }
     switch (userRole) {
       case UserRole.GUEST:
         return <GuestTabs />;
-      case UserRole.HOST:
-        return <HostTabs />;
       case UserRole.ADMIN:
       case UserRole.BANER:
       case UserRole.SUPERADMIN:
@@ -527,21 +522,23 @@ export default function App() {
   };
 
   return (
-    <NavigationContainer>
-      <StatusBar style="dark" />
-      {isAuthenticated ? (
-        getDashboardByRole()
-      ) : (
-        <Stack.Navigator
-          screenOptions={{
-            headerShown: false,
-          }}
-        >
-          <Stack.Screen name="Welcome" component={WelcomeScreen} />
-          <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Register" component={RegisterScreen} />
-        </Stack.Navigator>
-      )}
-    </NavigationContainer>
+    <AppModeContext.Provider value={{ userRole, viewMode, setViewMode }}>
+      <NavigationContainer>
+        <StatusBar style="dark" />
+        {isAuthenticated ? (
+          getDashboardByRole()
+        ) : (
+          <Stack.Navigator
+            screenOptions={{
+              headerShown: false,
+            }}
+          >
+            <Stack.Screen name="Welcome" component={WelcomeScreen} />
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Register" component={RegisterScreen} />
+          </Stack.Navigator>
+        )}
+      </NavigationContainer>
+    </AppModeContext.Provider>
   );
 }

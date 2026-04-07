@@ -11,6 +11,7 @@ import {
   SafeAreaView,
   Image,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { User } from '../types';
@@ -96,13 +97,7 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
     }
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
     <SafeAreaView style={styles.container}>

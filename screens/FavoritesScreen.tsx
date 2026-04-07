@@ -3,13 +3,13 @@ import {
   View,
   Text,
   StyleSheet,
-  ActivityIndicator,
   Image,
   TouchableOpacity,
   Dimensions,
   FlatList,
   Alert,
 } from 'react-native';
+import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
@@ -132,13 +132,7 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
     );
   };
 
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#ea580c" />
-      </View>
-    );
-  }
+  if (loading) return <AnimatedSplash />;
 
   return (
     <View style={styles.container}>
@@ -167,8 +161,6 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
           data={favorites}
           renderItem={renderFavoriteCard}
           keyExtractor={(item) => item.id}
-          numColumns={2}
-          columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.listContent}
           scrollEnabled={true}
         />
@@ -212,15 +204,16 @@ const styles = StyleSheet.create({
   columnWrapper: {
     justifyContent: 'space-between',
     paddingHorizontal: 12,
-    marginBottom: 12,
+    marginBottom: 16,
   },
   listContent: {
-    paddingHorizontal: 0,
+    paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 20,
+    gap: 16,
   },
   card: {
-    width: CARD_WIDTH,
+    width: '100%',
     backgroundColor: '#ffffff',
     borderRadius: 12,
     overflow: 'hidden',
@@ -232,7 +225,7 @@ const styles = StyleSheet.create({
   },
   imageContainer: {
     width: '100%',
-    height: 160,
+    height: 200,
     overflow: 'hidden',
   },
   image: {
