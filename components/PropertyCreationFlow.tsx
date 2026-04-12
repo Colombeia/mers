@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+import { AmenityStatus, PublishStatus } from '../types';
 
 const ORANGE = '#ea580c';
 const TOTAL_STEPS = 4;
@@ -80,7 +81,7 @@ export default function PropertyCreationFlow() {
   const [categories, setCategories] = useState<any[]>([]);
   const [amenities, setAmenities] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
-  const [selectedAmenities, setSelectedAmenities] = useState<number[]>([]);
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [propertyData, setPropertyData] = useState({
     title: '', description: '', price: '',
     guests: 0, bedrooms: 0, bathrooms: 0, beds: 0,
@@ -91,10 +92,35 @@ export default function PropertyCreationFlow() {
   React.useEffect(() => {
     async function fetchData() {
       setLoading(true);
-      const { data: types } = await supabase.from('property_types').select('*');
-      const { data: ams } = await supabase.from('Amenity').select('*');
+      setError('');
+
+      const { data: types, error: typesError } = await supabase.from('property_types').select('*');
+      if (typesError) {
+        console.warn('Error cargando categorías de propiedades:', typesError);
+      }
+
+      const { data: ams, error: amenitiesError } = await supabase
+        .from('Amenity')
+        .select('id, name, iconKey, iconUrl, isActive, categoryId')
+        .order('name', { ascending: true });
+
+      if (amenitiesError) {
+        const isPermissionError =
+          String((amenitiesError as any)?.code || '') === '42501' ||
+          String((amenitiesError as any)?.message || '').toLowerCase().includes('permission denied');
+
+        setError(
+          isPermissionError
+            ? 'No hay permisos para leer servicios (tabla Amenity). Revisa policies de Supabase.'
+            : 'No se pudieron cargar los servicios. Intenta de nuevo.'
+        );
+        console.warn('Error cargando servicios:', amenitiesError);
+      }
+
+      const activeAmenities = (ams || []).filter((amenity: any) => amenity?.isActive !== false);
+
       setCategories(types || []);
-      setAmenities(ams || []);
+      setAmenities(activeAmenities);
       setLoading(false);
     }
     fetchData();
@@ -108,15 +134,54 @@ export default function PropertyCreationFlow() {
     setSubmitting(true);
     setError('');
     try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user?.id) {
+        throw new Error('Debes iniciar sesión para publicar una propiedad.');
+      }
+
       const selectedType = categories.find(c => c.id === selectedCategory);
+      const parsedPrice = Number(propertyData.price);
+      const parsedLat = Number(propertyData.lat);
+      const parsedLng = Number(propertyData.lng);
+
+      const homePayload = {
+        title: propertyData.title.trim() || null,
+        description: propertyData.description.trim() || null,
+        price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+        guests: propertyData.guests > 0 ? String(propertyData.guests) : '0',
+        bedrooms: propertyData.bedrooms > 0 ? String(propertyData.bedrooms) : '0',
+        bathrooms: propertyData.bathrooms > 0 ? String(propertyData.bathrooms) : '0',
+        exactAddress: propertyData.address.trim() || null,
+        municipality: propertyData.city.trim() || null,
+        country: propertyData.country.trim() || null,
+        lat: Number.isFinite(parsedLat) ? parsedLat : null,
+        lng: Number.isFinite(parsedLng) ? parsedLng : null,
+        propertyTypeId: selectedCategory,
+        categoryName: selectedType?.name ?? null,
+        userId: user.id,
+        addedCategory: true,
+        addedAmenities: selectedAmenities.length > 0,
+        addedDescription: true,
+        addedLocation: true,
+        publishStatus: PublishStatus.PENDING_APPROVAL,
+      };
+
       const { data: property, error: propError } = await supabase
-        .from('properties')
-        .insert([{ ...propertyData, type_id: selectedCategory, categoryName: selectedType?.name ?? null }])
+        .from('Home')
+        .insert([homePayload])
         .select().single();
       if (propError) throw propError;
+
       if (selectedAmenities.length > 0) {
-        const rows = selectedAmenities.map(amenity_id => ({ property_id: property.id, amenity_id }));
-        const { error: amError } = await supabase.from('property_amenities').insert(rows);
+        const rows = selectedAmenities.map(amenityId => ({
+          homeId: property.id,
+          amenityId,
+          status: AmenityStatus.YES,
+        }));
+        const { error: amError } = await supabase.from('HomeAmenity').insert(rows);
         if (amError) throw amError;
       }
       setSubmitting(false);
@@ -193,25 +258,41 @@ export default function PropertyCreationFlow() {
         {/* PASO 2: Amenidades */}
         {step === 2 && (
           <View style={s.amenityList}>
-            {amenities.map(am => {
-              const active = selectedAmenities.includes(am.id);
-              return (
-                <TouchableOpacity
-                  key={am.id}
-                  style={[s.amenityRow, active && s.amenityRowActive]}
-                  onPress={() =>
-                    setSelectedAmenities(prev =>
-                      active ? prev.filter(id => id !== am.id) : [...prev, am.id]
-                    )
-                  }
-                >
-                  <View style={[s.amenityDot, active && s.amenityDotActive]}>
-                    <Feather name="check" size={14} color={active ? '#fff' : 'transparent'} />
-                  </View>
-                  <Text style={[s.amenityText, active && s.amenityTextActive]}>{am.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
+            {amenities.length === 0 ? (
+              <View style={s.emptyInfoBox}>
+                <Feather name="info" size={16} color="#64748b" />
+                <Text style={s.emptyInfoText}>
+                  No hay servicios disponibles para mostrar.
+                </Text>
+              </View>
+            ) : (
+              amenities.map(am => {
+                const amenityId = String(am.id);
+                const active = selectedAmenities.includes(amenityId);
+                return (
+                  <TouchableOpacity
+                    key={amenityId}
+                    style={[s.amenityRow, active && s.amenityRowActive]}
+                    onPress={() =>
+                      setSelectedAmenities(prev =>
+                        active ? prev.filter(id => id !== amenityId) : [...prev, amenityId]
+                      )
+                    }
+                  >
+                    <View style={[s.amenityDot, active && s.amenityDotActive]}>
+                      <Feather name="check" size={14} color={active ? '#fff' : 'transparent'} />
+                    </View>
+                    <Text style={[s.amenityText, active && s.amenityTextActive]}>{am.name}</Text>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+            {error ? (
+              <View style={s.errorBox}>
+                <Feather name="alert-circle" size={16} color="#dc2626" />
+                <Text style={s.errorText}>{error}</Text>
+              </View>
+            ) : null}
           </View>
         )}
 
@@ -357,6 +438,11 @@ const s = StyleSheet.create({
 
   // Amenidades
   amenityList: { gap: 10 },
+  emptyInfoBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fafc',
+    borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0',
+  },
+  emptyInfoText: { color: '#64748b', fontSize: 14, flex: 1 },
   amenityRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: '#e2e8f0', gap: 14 },
   amenityRowActive: { borderColor: ORANGE, backgroundColor: '#fff7ed' },
   amenityDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#cbd5e1', justifyContent: 'center', alignItems: 'center' },
