@@ -181,6 +181,7 @@ function GuestTabs() {
       screenOptions={{
         tabBarActiveTintColor: "#ea580c",
         tabBarInactiveTintColor: "#94a3b8",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         headerShown: true,
         headerStyle: { backgroundColor: "#ffffff" },
         headerTintColor: "#1e293b",
@@ -255,6 +256,7 @@ function HostTabs() {
       screenOptions={{
         tabBarActiveTintColor: "#ea580c",
         tabBarInactiveTintColor: "#94a3b8",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         headerShown: true,
         headerStyle: { backgroundColor: "#ffffff" },
         headerTintColor: "#1e293b",
@@ -326,6 +328,7 @@ function AdminTabs({ role }: { role: UserRole }) {
       screenOptions={{
         tabBarActiveTintColor: "#ea580c",
         tabBarInactiveTintColor: "#94a3b8",
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         headerShown: true,
         headerStyle: { backgroundColor: "#ffffff" },
         headerTintColor: "#1e293b",

@@ -1,0 +1,16 @@
+android/
+node_modules/
+.expo/
+.git/
+*.log
+build-*.log
+build-output.txt
+expo-logs.txt
+expo-output.log
+expo-simple.log
+tunnel.log
+DATABASE_SCHEMA.sql
+*.sql
+monitor-logs.ps1
+build-android.ps1
+set-java17.ps1

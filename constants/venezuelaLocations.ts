@@ -26,7 +26,7 @@ export const VENEZUELA_STATES: VenezuelaStateOption[] = [
   { code: 'NE', name: 'Nueva Esparta', latitude: 11.0289, longitude: -63.8628, cities: ['Porlamar', 'Pampatar', 'La Asuncion', 'Juan Griego'] },
   { code: 'PO', name: 'Portuguesa', latitude: 9.5545, longitude: -69.1956, cities: ['Guanare', 'Acarigua', 'Araure', 'Turen'] },
   { code: 'SU', name: 'Sucre', latitude: 10.456, longitude: -64.1675, cities: ['Cumana', 'Carupano', 'Gueiria', 'Casanay'] },
-  { code: 'TA', name: 'Tachira', latitude: 7.7669, longitude: -72.225, cities: ['San Cristobal', 'Rubio', 'La Fria', 'Tariba'] },
+  { code: 'TA', name: 'Tachira', latitude: 7.7669, longitude: -72.225, cities: ['Andres Bello', 'Antonio Romulo Costa', 'Ayacucho', 'Bolivar', 'Cardenas', 'Cordoba', 'Fernandez Feo', 'Francisco de Miranda', 'Garcia de Hevia', 'Guasimos', 'Independencia', 'Jauregui', 'Jose Maria Vargas', 'Junin', 'Libertad', 'Libertador', 'Lobatera', 'Michelena', 'Panamericano', 'Pedro Maria Urena', 'Rafael Urdaneta', 'Samuel Dario Maldonado', 'San Cristobal', 'Seboruco', 'Simon Rodriguez', 'Sucre', 'Torbes', 'Uribante', 'San Judas Tadeo'] },
   { code: 'TR', name: 'Trujillo', latitude: 9.37, longitude: -70.4347, cities: ['Trujillo', 'Valera', 'Bocono', 'Sabana de Mendoza'] },
   { code: 'VA', name: 'La Guaira', latitude: 10.6003, longitude: -66.9336, cities: ['La Guaira', 'Catia La Mar', 'Maiquetia', 'Naiguata'] },
   { code: 'YA', name: 'Yaracuy', latitude: 10.3399, longitude: -68.7447, cities: ['San Felipe', 'Chivacoa', 'Nirgua', 'Yaritagua'] },

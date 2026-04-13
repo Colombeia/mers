@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, ActivityIndicator, TextInput, ScrollView,
-  TouchableOpacity, StyleSheet, Platform, Image, Alert,
+  TouchableOpacity, StyleSheet, Platform, Image, Alert, Modal,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -18,7 +18,6 @@ import {
 import OsmLeafletMap from './OsmLeafletMap';
 import {
   findVenezuelaStateByName,
-  isVenezuelaCityForState,
   VENEZUELA_COUNTRY_NAME,
   VENEZUELA_STATES,
 } from '../constants/venezuelaLocations';
@@ -43,6 +42,21 @@ const propertyTypeIconMap: Record<string, any> = {
   view: 'image-filter-hdr',
 };
 
+const CHECK_IN_TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
+  const hour24 = Math.floor(index / 2);
+  const minute = index % 2 === 0 ? '00' : '30';
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = ((hour24 + 11) % 12) + 1;
+  return `${hour12}:${minute} ${period}`;
+});
+
+const generateId = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = char === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+
 function normalizeText(value: unknown) {
   const text = String(value || '').trim();
 
@@ -55,6 +69,30 @@ function normalizeText(value: unknown) {
   } catch {
     return text;
   }
+}
+
+function isVerifiedHostStatus(verificationStatus?: string | null) {
+  const normalizedStatus = String(verificationStatus || '').trim().toUpperCase();
+  return ['VERIFIED', 'APPROVED', 'ACTIVE', 'COMPLETED'].includes(normalizedStatus);
+}
+
+function isUserMetadataVerified(user: any) {
+  const metadata = user?.user_metadata || {};
+  const verificationCandidate =
+    metadata.verificationStatus ??
+    metadata.verification_status ??
+    metadata.verification;
+
+  if (isVerifiedHostStatus(String(verificationCandidate || ''))) {
+    return true;
+  }
+
+  const boolCandidate = metadata.isVerified ?? metadata.is_verified;
+  if (typeof boolCandidate === 'boolean') {
+    return boolCandidate;
+  }
+
+  return false;
 }
 
 function getPropertyTypeIcon(iconKey?: string | null) {
@@ -135,12 +173,13 @@ export default function PropertyCreationFlow() {
   const [propertyData, setPropertyData] = useState({
     title: '', description: '', price: '',
     guests: 0, bedrooms: 0, bathrooms: 0, beds: 0,
-    address: '', city: '', state: '', country: VENEZUELA_COUNTRY_NAME, lat: '', lng: '', photo: '',
+    address: '', city: '', state: '', checkInTime: '', country: '', lat: '', lng: '', photo: '',
   });
   const [error, setError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showStateOptions, setShowStateOptions] = useState(false);
   const [showCityOptions, setShowCityOptions] = useState(false);
+  const [showCheckInPicker, setShowCheckInPicker] = useState(false);
 
   const selectedState = React.useMemo(
     () => findVenezuelaStateByName(propertyData.state),
@@ -254,7 +293,7 @@ export default function PropertyCreationFlow() {
       ...prev,
       state: state.name,
       city: state.cities.includes(prev.city) ? prev.city : '',
-      country: VENEZUELA_COUNTRY_NAME,
+      country: state.name,
       lat: prev.lat || String(state.latitude),
       lng: prev.lng || String(state.longitude),
     }));
@@ -266,6 +305,64 @@ export default function PropertyCreationFlow() {
   function handleCitySelect(cityName: string) {
     setPropertyData((prev) => ({ ...prev, city: cityName }));
     setShowCityOptions(false);
+  }
+
+  function validateStep(currentStep: number): string | null {
+    if (currentStep === 1) {
+      if (!selectedCategory) return 'Selecciona un tipo de propiedad para continuar.';
+      return null;
+    }
+
+    if (currentStep === 2) {
+      return null;
+    }
+
+    if (currentStep === 3) {
+      if (!propertyData.title.trim()) return 'El nombre de la propiedad es obligatorio.';
+      if (!propertyData.description.trim()) return 'La descripcion es obligatoria.';
+
+      const parsedPrice = Number(propertyData.price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        return 'Ingresa un precio por noche valido mayor a 0.';
+      }
+
+      if (propertyData.guests <= 0) return 'Indica al menos 1 huesped.';
+      if (propertyData.bedrooms <= 0) return 'Indica al menos 1 dormitorio.';
+      if (propertyData.bathrooms <= 0) return 'Indica al menos 1 baño.';
+      if (propertyData.beds <= 0) return 'Indica al menos 1 cama.';
+
+      return null;
+    }
+
+    if (currentStep === 4) {
+      if (!propertyData.address.trim()) return 'La direccion exacta es obligatoria.';
+      if (!propertyData.state.trim()) return 'Selecciona un estado.';
+      if (!propertyData.city.trim()) return 'Selecciona un municipio.';
+      if (!propertyData.checkInTime.trim()) return 'La hora de ingreso es obligatoria.';
+      if (!propertyData.photo) return 'Debes subir al menos una imagen de la propiedad.';
+
+      const lat = Number(propertyData.lat);
+      const lng = Number(propertyData.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return 'Selecciona la ubicacion en el mapa para completar latitud y longitud.';
+      }
+
+      return null;
+    }
+
+    return null;
+  }
+
+  function handleNextStep() {
+    const validationError = validateStep(step);
+    if (validationError) {
+      setError(validationError);
+      Alert.alert('Datos incompletos', validationError);
+      return;
+    }
+
+    setError('');
+    setStep((prev) => Math.min(TOTAL_STEPS, prev + 1));
   }
 
   async function handleUploadPhoto() {
@@ -298,7 +395,13 @@ export default function PropertyCreationFlow() {
         throw new Error('Debes iniciar sesion para subir una imagen.');
       }
 
-      const filePath = `homes/${user.id}-${Date.now()}.${ext}`;
+      const timestamp = Date.now();
+      const candidatePaths = [
+        `homes/${user.id}-${timestamp}.${ext}`,
+        `profiles/home-${user.id}-${timestamp}.${ext}`,
+        `${user.id}/homes/${timestamp}.${ext}`,
+        `${user.id}/profiles/home-${timestamp}.${ext}`,
+      ];
       const response = await fetch(asset.uri);
       const blob = await response.blob();
       const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -308,15 +411,48 @@ export default function PropertyCreationFlow() {
         reader.readAsArrayBuffer(blob);
       });
 
-      const { error: uploadError } = await supabase.storage
-        .from('images')
-        .upload(filePath, arrayBuffer, { contentType: mimeType, upsert: true });
+      let uploadedPath = '';
+      let uploadError: any = null;
+      for (const filePath of candidatePaths) {
+        const result = await supabase.storage
+          .from('images')
+          .upload(filePath, arrayBuffer, { contentType: mimeType, upsert: true });
+
+        if (!result.error) {
+          uploadedPath = filePath;
+          uploadError = null;
+          break;
+        }
+
+        uploadError = result.error;
+
+        const message = String(uploadError?.message || '').toLowerCase();
+        const isRlsIssue =
+          message.includes('row-level security') ||
+          message.includes('violates row-level security');
+
+        if (!isRlsIssue) {
+          break;
+        }
+      }
 
       if (uploadError) throw uploadError;
 
-      set('photo', filePath);
+      set('photo', uploadedPath);
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'No se pudo subir la imagen.');
+      const rawMessage = String(e?.message || '');
+      const normalizedMessage = rawMessage.toLowerCase();
+      if (
+        normalizedMessage.includes('row-level security') ||
+        normalizedMessage.includes('violates row-level security')
+      ) {
+        Alert.alert(
+          'Permisos de almacenamiento',
+          'Tu proyecto no permite subir imagenes en el bucket images con las rutas actuales. Aplica fix-storage-images-home-rls.sql en Supabase y vuelve a intentar.'
+        );
+      } else {
+        Alert.alert('Error', rawMessage || 'No se pudo subir la imagen.');
+      }
     } finally {
       setUploadingPhoto(false);
     }
@@ -338,8 +474,16 @@ export default function PropertyCreationFlow() {
         throw new Error('Selecciona un estado valido de Venezuela.');
       }
 
-      if (!isVenezuelaCityForState(selectedState.name, propertyData.city)) {
-        throw new Error('Selecciona una ciudad valida para el estado indicado.');
+      if (!propertyData.address.trim()) {
+        throw new Error('Debes indicar la ubicacion exacta.');
+      }
+
+      if (!propertyData.city.trim()) {
+        throw new Error('Debes indicar un municipio.');
+      }
+
+      if (!propertyData.checkInTime.trim()) {
+        throw new Error('Debes indicar la hora de ingreso.');
       }
 
       if (!propertyData.photo) {
@@ -351,11 +495,34 @@ export default function PropertyCreationFlow() {
       const latitudeValue = Number.isFinite(parsedLat) ? parsedLat : null;
       const longitudeValue = Number.isFinite(parsedLng) ? parsedLng : null;
 
+      let nextPublishStatus = isUserMetadataVerified(user)
+        ? PublishStatus.APPROVED
+        : PublishStatus.PENDING_APPROVAL;
+      try {
+        const { data: userProfile, error: userProfileError } = await supabase
+          .from('User')
+          .select('verificationStatus')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (!userProfileError && isVerifiedHostStatus((userProfile as any)?.verificationStatus)) {
+          nextPublishStatus = PublishStatus.APPROVED;
+        }
+      } catch (profileError) {
+        console.warn('No se pudo validar verificationStatus del host. Se mantiene PENDING_APPROVAL.', profileError);
+      }
+
       if (latitudeValue === null || longitudeValue === null) {
         throw new Error('Selecciona la ubicacion en el mapa para definir latitud y longitud.');
       }
 
+      const normalizedState = propertyData.state.trim();
+      const normalizedMunicipality = propertyData.city.trim();
+      const normalizedAddress = propertyData.address.trim();
+      const normalizedCheckInTime = propertyData.checkInTime.trim();
+
       const baseHomePayload = {
+        id: generateId(),
         title: propertyData.title.trim() || null,
         description: propertyData.description.trim() || null,
         photo: propertyData.photo || null,
@@ -363,9 +530,10 @@ export default function PropertyCreationFlow() {
         guests: propertyData.guests > 0 ? String(propertyData.guests) : '0',
         bedrooms: propertyData.bedrooms > 0 ? String(propertyData.bedrooms) : '0',
         bathrooms: propertyData.bathrooms > 0 ? String(propertyData.bathrooms) : '0',
-        exactAddress: propertyData.address.trim() || null,
-        municipality: propertyData.city.trim() || null,
-        country: VENEZUELA_COUNTRY_NAME,
+        exactAddress: normalizedAddress || null,
+        municipality: normalizedMunicipality || null,
+        checkInTime: normalizedCheckInTime || null,
+        country: normalizedState || null,
         propertyTypeId: selectedCategory,
         categoryName: selectedType?.name ?? null,
         userId: user.id,
@@ -373,7 +541,7 @@ export default function PropertyCreationFlow() {
         addedAmenities: selectedAmenities.length > 0,
         addedDescription: true,
         addedLocation: true,
-        publishStatus: PublishStatus.PENDING_APPROVAL,
+        publishStatus: nextPublishStatus,
       };
 
       const insertHome = async (coordsMode: 'modern' | 'legacy', categoryMode: 'scalar' | 'array') => {
@@ -421,8 +589,43 @@ export default function PropertyCreationFlow() {
 
       if (propError) throw propError;
 
+      // Compatibilidad: algunos entornos legacy leen city/state/address/location y variantes de check-in.
+      // Se actualiza columna por columna para no romper todo si alguna no existe en ese schema.
+      const legacyLocationEntries: Array<[string, any]> = [
+        ['municipality', normalizedMunicipality || null],
+        ['country', normalizedState || null],
+        ['city', normalizedMunicipality || null],
+        ['state', normalizedState || null],
+        ['address', normalizedAddress || null],
+        ['exactAddress', normalizedAddress || null],
+        ['location', normalizedAddress || null],
+        ['checkInTime', normalizedCheckInTime || null],
+        ['checkinTime', normalizedCheckInTime || null],
+      ];
+
+      for (const [column, value] of legacyLocationEntries) {
+        const { error: legacyUpdateError } = await supabase
+          .from('Home')
+          .update({ [column]: value })
+          .eq('id', property.id);
+
+        if (!legacyUpdateError) {
+          continue;
+        }
+
+        const legacyMessage = String(legacyUpdateError.message || '').toLowerCase();
+        const isMissingColumnError =
+          legacyMessage.includes('could not find the') ||
+          legacyMessage.includes('column') && legacyMessage.includes('does not exist');
+
+        if (!isMissingColumnError) {
+          console.warn(`No se pudo sincronizar la columna ${column} en Home.`, legacyUpdateError);
+        }
+      }
+
       if (selectedAmenities.length > 0) {
         const rows = selectedAmenities.map(amenityId => ({
+          id: generateId(),
           homeId: property.id,
           amenityId,
           status: AmenityStatus.YES,
@@ -432,12 +635,26 @@ export default function PropertyCreationFlow() {
       }
       setSubmitting(false);
       setStep(1);
-      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', country: VENEZUELA_COUNTRY_NAME, lat: '', lng: '', photo: '' });
+      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', checkInTime: '', country: '', lat: '', lng: '', photo: '' });
       setSelectedCategory(null);
       setSelectedAmenities([]);
-      alert('¡Propiedad publicada correctamente!');
+      alert(
+        nextPublishStatus === PublishStatus.APPROVED
+          ? '¡Propiedad publicada y aprobada correctamente!'
+          : '¡Propiedad publicada correctamente! Quedo en revision.'
+      );
     } catch (e: any) {
-      setError(e.message || 'Error al publicar');
+      const rawMessage = String(e?.message || '');
+      const normalizedMessage = rawMessage.toLowerCase();
+
+      if (
+        normalizedMessage.includes('row-level security') ||
+        normalizedMessage.includes('violates row-level security')
+      ) {
+        setError('Permisos RLS insuficientes para crear propiedad. Aplica fix-property-create-rls.sql en Supabase y vuelve a intentar.');
+      } else {
+        setError(rawMessage || 'Error al publicar');
+      }
       setSubmitting(false);
     }
   }
@@ -600,6 +817,16 @@ export default function PropertyCreationFlow() {
             <Text style={s.inputLabel}>Dirección exacta</Text>
             <TextInput placeholder="Calle, número, apartamento..." placeholderTextColor="#94a3b8"
               value={propertyData.address} onChangeText={t => set('address', t)} style={s.input} />
+            <Text style={s.inputLabel}>Hora de ingreso</Text>
+            <TouchableOpacity
+              style={s.selectInput}
+              onPress={() => setShowCheckInPicker(true)}
+            >
+              <Text style={propertyData.checkInTime ? s.selectValue : s.selectPlaceholder}>
+                {propertyData.checkInTime || 'Seleccione una hora'}
+              </Text>
+              <Feather name="clock" size={16} color="#64748b" />
+            </TouchableOpacity>
             <View style={s.rowInputs}>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <Text style={s.inputLabel}>Estado</Text>
@@ -729,12 +956,48 @@ export default function PropertyCreationFlow() {
       <View style={s.footer}>
         <NavButtons
           onBack={step > 1 ? () => setStep(step - 1) : undefined}
-          onNext={step < TOTAL_STEPS ? () => setStep(step + 1) : handlePublish}
+          onNext={step < TOTAL_STEPS ? handleNextStep : handlePublish}
           nextLabel={step === TOTAL_STEPS ? 'Publicar propiedad' : 'Siguiente'}
           nextDisabled={step === 1 && !selectedCategory}
           loading={submitting}
         />
       </View>
+
+      <Modal
+        visible={showCheckInPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCheckInPicker(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={s.timePickerCard}>
+            <View style={s.timePickerHeader}>
+              <Text style={s.timePickerTitle}>Selecciona hora de ingreso</Text>
+              <TouchableOpacity onPress={() => setShowCheckInPicker(false)}>
+                <Feather name="x" size={18} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={s.timePickerList}>
+              {CHECK_IN_TIME_OPTIONS.map((timeValue) => {
+                const selected = propertyData.checkInTime === timeValue;
+                return (
+                  <TouchableOpacity
+                    key={timeValue}
+                    style={[s.timeOptionRow, selected && s.timeOptionRowActive]}
+                    onPress={() => {
+                      set('checkInTime', timeValue);
+                      setShowCheckInPicker(false);
+                    }}
+                  >
+                    <Text style={[s.timeOptionText, selected && s.timeOptionTextActive]}>{timeValue}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -857,6 +1120,36 @@ const s = StyleSheet.create({
   uploadActionRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   uploadActionText: { color: ORANGE, fontWeight: '700', fontSize: 13 },
   uploadHint: { color: '#64748b', fontSize: 12 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  timePickerCard: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 20,
+    maxHeight: '70%',
+  },
+  timePickerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  timePickerTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  timePickerList: { maxHeight: 420 },
+  timeOptionRow: {
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  timeOptionRowActive: { backgroundColor: '#fff7ed' },
+  timeOptionText: { fontSize: 15, color: '#334155' },
+  timeOptionTextActive: { color: ORANGE, fontWeight: '700' },
   inputMultiline: { height: 100, textAlignVertical: 'top', paddingTop: 12 },
   priceRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, paddingLeft: 14 },
   priceCurrency: { fontSize: 18, fontWeight: '700', color: '#64748b', marginRight: 4 },
