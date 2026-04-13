@@ -24,6 +24,7 @@ import {
 } from '../lib/homeCategories';
 import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { fetchHomeReviews } from '../lib/mobileApi';
 import { Home, PublishStatus, User } from '../types';
 
 interface HomeScreenProps {
@@ -320,6 +321,8 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   const [loadingHomes, setLoadingHomes] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [homeRatings, setHomeRatings] = useState<Record<string, number>>({});
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [searchStep, setSearchStep] = useState<SearchStep>(1);
 
@@ -421,6 +424,19 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   }, []);
 
   useEffect(() => {
+    if (currentUser) {
+      loadFavorites();
+      loadRatingsForHomes(homes);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (homes.length > 0) {
+      loadRatingsForHomes(homes);
+    }
+  }, [homes]);
+
+  useEffect(() => {
     loadHomes(selectedCategory);
   }, [selectedCategory]);
 
@@ -447,6 +463,78 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
       }
     } catch (error) {
       console.warn('Error inesperado cargando usuario actual en Home:', error);
+    }
+  };
+
+  const loadFavorites = async () => {
+    if (!currentUser) return;
+    try {
+      const { data, error } = await supabase
+        .from('Favorite')
+        .select('homeId')
+        .eq('userId', currentUser.id);
+
+      if (!error && data) {
+        setFavoriteIds(new Set(data.map((f: any) => f.homeId).filter(Boolean)));
+      }
+    } catch (error) {
+      console.warn('Error cargando favoritos:', error);
+    }
+  };
+
+  const loadRatingsForHomes = async (homesData: Home[]) => {
+    const ratings: Record<string, number> = {};
+    for (const home of homesData) {
+      try {
+        const stats = await fetchHomeReviews(home.id);
+        if (stats.reviewCount > 0) {
+          ratings[home.id] = stats.avgRating;
+        }
+      } catch (error) {
+        // Silenciosos los errores
+      }
+    }
+    setHomeRatings(ratings);
+  };
+
+  const handleToggleFavorite = async (homeId: string, e: any) => {
+    e?.stopPropagation?.();
+    
+    if (!currentUser) {
+      Alert.alert('Inicia sesión', 'Debes iniciar sesión para agregar favoritos');
+      return;
+    }
+
+    const isFavorite = favoriteIds.has(homeId);
+
+    try {
+      if (isFavorite) {
+        await supabase
+          .from('Favorite')
+          .delete()
+          .eq('homeId', homeId)
+          .eq('userId', currentUser.id);
+        setFavoriteIds(prev => {
+          const newSet = new Set(prev);
+          newSet.delete(homeId);
+          return newSet;
+        });
+      } else {
+        const generateUuid = () =>
+          'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+            const random = Math.floor(Math.random() * 16);
+            const value = char === 'x' ? random : (random & 0x3) | 0x8;
+            return value.toString(16);
+          });
+        
+        await supabase
+          .from('Favorite')
+          .insert({ id: generateUuid(), homeId, userId: currentUser.id });
+        setFavoriteIds(prev => new Set([...prev, homeId]));
+      }
+    } catch (error) {
+      console.error('Error toggleando favorito:', error);
+      Alert.alert('Error', 'No se pudo actualizar el favorito');
     }
   };
 
@@ -1252,6 +1340,8 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     const imageUrl = getPublicImageUrl(home.photo);
     const hasError = imageErrors[home.id] || false;
     const primaryCategoryName = getPrimaryCategoryName(home.categoryName);
+    const isFavorite = favoriteIds.has(home.id);
+    const rating = homeRatings[home.id];
 
     return (
       <TouchableOpacity
@@ -1299,15 +1389,32 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
             </View>
           )}
 
-          <View style={styles.favoriteBadge}>
-            <Feather name="heart" size={16} color="#111827" />
-          </View>
+          <TouchableOpacity
+            style={styles.favoriteBadge}
+            onPress={(e) => handleToggleFavorite(home.id, e)}
+            activeOpacity={0.7}
+          >
+            <Feather
+              name="heart"
+              size={16}
+              color={isFavorite ? '#ef4444' : '#111827'}
+              fill={isFavorite ? '#ef4444' : 'transparent'}
+            />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.homeInfo}>
-          <Text style={styles.homeTitle} numberOfLines={2}>
-            {home.title || 'Sin título'}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.homeTitle} numberOfLines={2}>
+              {home.title || 'Sin título'}
+            </Text>
+            {rating !== undefined && (
+              <View style={styles.ratingBadge}>
+                <Feather name="star" size={12} color="#fbbf24" />
+                <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+              </View>
+            )}
+          </View>
 
           <Text style={styles.locationText} numberOfLines={1}>
             {getStateLabel(home.country) || 'Sin estado'}
@@ -2747,11 +2854,34 @@ const styles = StyleSheet.create({
   homeInfo: {
     padding: 14,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 8,
+  },
   homeTitle: {
     fontSize: 18,
     fontWeight: '700',
     color: '#0f172a',
-    marginBottom: 6,
+    flex: 1,
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: '#fffbeb',
+    gap: 4,
+    minWidth: 40,
+    justifyContent: 'center',
+  },
+  ratingText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#92400e',
   },
   locationText: {
     fontSize: 14,
