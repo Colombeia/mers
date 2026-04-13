@@ -68,9 +68,10 @@ interface WalletCardProps {
 
 function WalletCard({ currency, balance }: WalletCardProps) {
   const fmt = (n: number) => formatCurrencyAmount(n, currency);
+  const currencyLabel = currency === WithdrawalCurrency.USD ? 'EUR' : currency;
   return (
     <View style={styles.walletCard}>
-      <Text style={styles.walletCurrency}>{currency}</Text>
+      <Text style={styles.walletCurrency}>{currencyLabel}</Text>
       <View style={styles.walletRow}>
         <View style={styles.walletStat}>
           <Text style={styles.walletStatLabel}>Disponible</Text>
@@ -252,7 +253,9 @@ function NewWithdrawalModal({ visible, wallets, onClose, onSuccess }: NewWithdra
                 style={[styles.chip, currency === c && styles.chipActive]}
                 onPress={() => handleCurrencyChange(c)}
               >
-                <Text style={[styles.chipText, currency === c && styles.chipTextActive]}>{c}</Text>
+                <Text style={[styles.chipText, currency === c && styles.chipTextActive]}>
+                  {c === WithdrawalCurrency.USD ? 'EUR' : c}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>

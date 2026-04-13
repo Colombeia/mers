@@ -117,7 +117,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
                   {home.municipality || 'Sin ubicación'}{home.country ? `, ${home.country}` : ''}
                 </Text>
                 <View style={styles.rowBottom}>
-                  <Text style={styles.price}>${home.price || 0} / noche</Text>
+                  <Text style={styles.price}>€{home.price || 0} / noche</Text>
                   <Feather name="chevron-right" size={18} color="#94a3b8" />
                 </View>
               </View>

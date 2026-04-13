@@ -33,7 +33,7 @@ const formatDateRange = (start: string, end: string) => {
   return `${formatter.format(startDate)} - ${formatter.format(endDate)}`;
 };
 
-const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+const formatMoney = (value: number) => `€${value.toFixed(2)}`;
 
 interface ReservationWithHome extends Reservation {
   home?: Home | null;

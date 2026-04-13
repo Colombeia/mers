@@ -60,7 +60,7 @@ const calculateNights = (startDate: Date | null, endDate: Date | null) => {
   return Math.round((end - start) / (1000 * 60 * 60 * 24));
 };
 
-const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+const formatMoney = (value: number) => `€${value.toFixed(2)}`;
 
 const generateUuid = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
@@ -327,7 +327,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
     if (!home) return;
     
     try {
-      const message = `Mira esta propiedad en Zerkka!\n\n${home.title}\n${home.description}\n\n$${home.price} por noche\n\n${home.municipality}, ${home.country}`;
+      const message = `Mira esta propiedad en Zerkka!\n\n${home.title}\n${home.description}\n\n€${home.price} por noche\n\n${home.municipality}, ${home.country}`;
       
       await Share.share({
         message,

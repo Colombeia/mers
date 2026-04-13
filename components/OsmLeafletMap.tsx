@@ -19,7 +19,7 @@ interface OsmLeafletMapProps {
   markers: OsmLeafletMarker[];
   style?: StyleProp<ViewStyle>;
   onMarkerPress?: (markerId: string) => void;
-  onMapPress?: () => void;
+  onMapPress?: (coords?: { latitude: number; longitude: number }) => void;
 }
 
 const escapeHtml = (value: string) =>
@@ -126,8 +126,12 @@ export default function OsmLeafletMap({
         window.ReactNativeWebView.postMessage(JSON.stringify(message));
       };
 
-      map.on('click', () => {
-        post({ type: 'map-press' });
+      map.on('click', (event) => {
+        post({
+          type: 'map-press',
+          latitude: event?.latlng?.lat,
+          longitude: event?.latlng?.lng,
+        });
       });
 
       payload.markers.forEach((marker) => {
@@ -174,6 +178,12 @@ export default function OsmLeafletMap({
       }
 
       if (parsed?.type === 'map-press') {
+        const latitude = Number(parsed?.latitude);
+        const longitude = Number(parsed?.longitude);
+        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+          onMapPress?.({ latitude, longitude });
+          return;
+        }
         onMapPress?.();
       }
     } catch {

@@ -20,7 +20,7 @@ interface ReservationDetailScreenProps {
   navigation: any;
 }
 
-const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+const formatMoney = (value: number) => `€${value.toFixed(2)}`;
 
 const formatDate = (date: string) => {
   const value = new Date(date);

@@ -150,7 +150,7 @@ const AdminMenuScreen = ({ navigation }: any) => {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.quickStats}>
             <View style={styles.statCard}>
-              <Text style={styles.statNumber}>{`$${ingresos}`}</Text>
+              <Text style={styles.statNumber}>{`€${ingresos}`}</Text>
               <Text style={styles.statLabel}>Ingresos</Text>
             </View>
                     <View style={styles.statCard}>

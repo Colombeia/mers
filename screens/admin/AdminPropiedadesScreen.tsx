@@ -46,7 +46,7 @@ const getUbicacion = (propiedad: Home) => {
   return 'Sin ubicación';
 };
 
-const getPrecio = (price?: number | null) => `$${Math.round(Number(price || 0))}/noche`;
+const getPrecio = (price?: number | null) => `€${Math.round(Number(price || 0))}/noche`;
 
 const AdminPropiedadesScreen = () => {
   const [searchText, setSearchText] = useState('');

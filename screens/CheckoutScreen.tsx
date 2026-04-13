@@ -38,7 +38,7 @@ const generateId = () =>
     return value.toString(16);
   });
 
-const formatMoney = (value: number) => `$${value.toFixed(2)}`;
+const formatMoney = (value: number) => `€${value.toFixed(2)}`;
 
 const formatRange = (startDate: string, endDate: string) => {
   const start = new Date(startDate);
@@ -304,12 +304,12 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Detalle del precio</Text>
           <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>${Number(home.price || 0)} × {nights} noche{nights > 1 ? 's' : ''} × {guests} huésped{guests > 1 ? 'es' : ''}</Text>
+            <Text style={styles.priceLabel}>€{Number(home.price || 0)} × {nights} noche{nights > 1 ? 's' : ''} × {guests} huésped{guests > 1 ? 'es' : ''}</Text>
             <Text style={styles.priceValue}>{formatMoney(subtotal)}</Text>
           </View>
           <View style={styles.totalDivider} />
           <View style={styles.priceRow}>
-            <Text style={styles.totalLabel}>Total (USD)</Text>
+            <Text style={styles.totalLabel}>Total (EUR)</Text>
             <Text style={styles.totalValue}>{formatMoney(totalAmount)}</Text>
           </View>
         </View>
@@ -464,7 +464,7 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
                     <View style={styles.paymentInfoBox}>
                       <Text style={styles.paymentInfoSubtitle}>Información del receptor</Text>
                       <Text style={styles.paymentInfoText}>Procesador: Stripe</Text>
-                      <Text style={styles.paymentInfoText}>Moneda: USD</Text>
+                      <Text style={styles.paymentInfoText}>Moneda: EUR</Text>
                     </View>
 
                     <Text style={styles.inputLabel}>Número de referencia</Text>

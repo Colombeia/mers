@@ -126,7 +126,7 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
           <Text style={styles.location} numberOfLines={1}>
             {item.municipality || 'Ubicación'}, {item.country || 'País'}
           </Text>
-          <Text style={styles.price}>${item.price?.toFixed(2) || '0.00'}</Text>
+          <Text style={styles.price}>€{item.price?.toFixed(2) || '0.00'}</Text>
         </View>
       </TouchableOpacity>
     );

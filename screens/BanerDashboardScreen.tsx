@@ -359,7 +359,7 @@ export default function BanerDashboardScreen() {
 
                   <View style={styles.bannerDetails}>
                     <Text style={styles.bannerLabel}>Período: <Text style={styles.bannerValue}>{item.fechaInicio} a {item.fechaFin}</Text></Text>
-                    <Text style={styles.bannerLabel}>Costo: <Text style={styles.bannerValue}>${item.costo.toFixed(2)}</Text></Text>
+                    <Text style={styles.bannerLabel}>Costo: <Text style={styles.bannerValue}>€{item.costo.toFixed(2)}</Text></Text>
                     <Text style={styles.bannerLabel}>Pago: <Text style={styles.bannerValue}>{item.pago}</Text></Text>
                     <Text style={styles.bannerLabel} numberOfLines={1}>URL: <Text style={styles.bannerValue} numberOfLines={1}>{item.url}</Text></Text>
                   </View>

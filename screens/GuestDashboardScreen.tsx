@@ -199,7 +199,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
 
         <View style={styles.priceRow}>
           <View>
-            <Text style={styles.price}>${home.price || 0}</Text>
+            <Text style={styles.price}>€{home.price || 0}</Text>
             <Text style={styles.priceLabel}>/ noche</Text>
           </View>
           <View style={styles.detailsButton}>

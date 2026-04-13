@@ -70,7 +70,7 @@ const AdminConfiguracionScreen = () => {
         <SettingItem
           icon="dollar-sign"
           label="Comisión Mínima"
-          value="$5.00"
+          value="€5.00"
           onPress={() => Alert.alert('Editar', 'Comisión mínima')}
         />
 

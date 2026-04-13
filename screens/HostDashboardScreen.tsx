@@ -127,7 +127,7 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Ingresos Totales</Text>
-        <Text style={styles.cardValue}>${totalRevenue.toFixed(2)}</Text>
+        <Text style={styles.cardValue}>€{totalRevenue.toFixed(2)}</Text>
         <Text style={styles.cardLabel}>Ingresos generados</Text>
       </View>
 
@@ -149,7 +149,7 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
             <View key={home.id} style={styles.listItem}>
               <Text style={styles.itemTitle}>{home.title || 'Sin título'}</Text>
               <Text style={styles.itemText}>Ubicación: {home.municipality}</Text>
-              <Text style={styles.itemText}>Precio: ${home.price}</Text>
+              <Text style={styles.itemText}>Precio: €{home.price}</Text>
             </View>
           ))
         )}

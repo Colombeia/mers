@@ -61,7 +61,7 @@ const AdminServiciosScreen = () => {
           </Text>
         </View>
       </View>
-      <Text style={styles.price}>${service.precio}</Text>
+      <Text style={styles.price}>€{service.precio}</Text>
       <TouchableOpacity style={styles.editBtn} onPress={() => handleEditService(service.id)}>
         <Feather name="edit-2" size={16} color="#3b82f6" />
         <Text style={styles.editBtnText}>Editar</Text>

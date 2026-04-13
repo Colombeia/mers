@@ -156,7 +156,7 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
         id: home.id,
         latitude,
         longitude,
-        label: `$${Math.round(Number(home.price || 0))}`,
+        label: `€${Math.round(Number(home.price || 0))}`,
         variant: 'chip',
       })),
     [pins]
@@ -211,7 +211,7 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
               {selectedHome.municipality ? `, ${selectedHome.municipality}` : ''}
             </Text>
             <Text style={styles.previewPrice}>
-              ${Math.round(Number(selectedHome.price || 0))} / noche
+              €{Math.round(Number(selectedHome.price || 0))} / noche
             </Text>
           </View>
         </TouchableOpacity>

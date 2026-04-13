@@ -91,7 +91,7 @@ const AdminPagosScreen = () => {
         <Text style={styles.pagoMetodo}>{getMetodoLabel(item.metodo)}</Text>
       </View>
       <View style={styles.pagoRight}>
-        <Text style={styles.pagoMonto}>${item.monto.toFixed(2)}</Text>
+        <Text style={styles.pagoMonto}>€{item.monto.toFixed(2)}</Text>
         <View style={[styles.estadoTag, { backgroundColor: `${getEstadoColor(item.estado)}20` }]}>
           <Text style={[styles.estadoText, { color: getEstadoColor(item.estado) }]}>{item.estado}</Text>
         </View>
@@ -123,11 +123,11 @@ const AdminPagosScreen = () => {
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
             <Text style={styles.statLabel}>Confirmados</Text>
-            <Text style={styles.statValue}>${totalConfirmado.toFixed(2)}</Text>
+            <Text style={styles.statValue}>€{totalConfirmado.toFixed(2)}</Text>
           </View>
           <View style={[styles.statCard, { backgroundColor: '#f59e0b20' }]}>
             <Text style={styles.statLabel}>Pendientes</Text>
-            <Text style={[styles.statValue, { color: '#f59e0b' }]}>${totalPendiente.toFixed(2)}</Text>
+            <Text style={[styles.statValue, { color: '#f59e0b' }]}>€{totalPendiente.toFixed(2)}</Text>
           </View>
         </View>
 

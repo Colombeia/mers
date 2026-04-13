@@ -2,14 +2,64 @@
 import React, { useState } from 'react';
 import {
   View, Text, ActivityIndicator, TextInput, ScrollView,
-  TouchableOpacity, StyleSheet, Platform,
+  TouchableOpacity, StyleSheet, Platform, Image, Alert,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { AmenityStatus, PublishStatus } from '../types';
+import {
+  DEFAULT_CREATE_AMENITY_CATEGORIES,
+  fetchCreateAmenities,
+  fetchCreatePropertyTypes,
+  MobileAmenityCategory,
+  MobilePropertyType,
+} from '../lib/mobileApi';
+import OsmLeafletMap from './OsmLeafletMap';
+import {
+  findVenezuelaStateByName,
+  isVenezuelaCityForState,
+  VENEZUELA_COUNTRY_NAME,
+  VENEZUELA_STATES,
+} from '../constants/venezuelaLocations';
 
 const ORANGE = '#ea580c';
 const TOTAL_STEPS = 4;
+const DEFAULT_VENEZUELA_CENTER = { latitude: 8.2, longitude: -66.6 };
+const propertyTypeIconMap: Record<string, any> = {
+  home: 'home-outline',
+  bed: 'bed-outline',
+  star: 'star-outline',
+  tent: 'tent',
+  building: 'office-building-outline',
+  apartment: 'office-building',
+  cabin: 'home-variant-outline',
+  glamping: 'tent',
+  'full-house': 'home',
+  'country-house': 'barn',
+  'tiny-house': 'home-floor-1',
+  luxury: 'diamond-stone',
+  beach: 'beach',
+  view: 'image-filter-hdr',
+};
+
+function normalizeText(value: unknown) {
+  const text = String(value || '').trim();
+
+  if (!text) return '';
+  if (!text.includes('Ã') && !text.includes('Â')) return text;
+
+  try {
+    const bytes = Uint8Array.from(text, (char) => char.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes).trim() || text;
+  } catch {
+    return text;
+  }
+}
+
+function getPropertyTypeIcon(iconKey?: string | null) {
+  return propertyTypeIconMap[String(iconKey || '').trim()] || 'home-outline';
+}
 
 function StepIndicator({ current }: { current: number }) {
   return (
@@ -78,49 +128,115 @@ export default function PropertyCreationFlow() {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [amenities, setAmenities] = useState<any[]>([]);
+  const [categories, setCategories] = useState<MobilePropertyType[]>([]);
+  const [amenityCategories, setAmenityCategories] = useState<MobileAmenityCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [propertyData, setPropertyData] = useState({
     title: '', description: '', price: '',
     guests: 0, bedrooms: 0, bathrooms: 0, beds: 0,
-    address: '', city: '', state: '', country: '', lat: '', lng: '',
+    address: '', city: '', state: '', country: VENEZUELA_COUNTRY_NAME, lat: '', lng: '', photo: '',
   });
   const [error, setError] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [showStateOptions, setShowStateOptions] = useState(false);
+  const [showCityOptions, setShowCityOptions] = useState(false);
+
+  const selectedState = React.useMemo(
+    () => findVenezuelaStateByName(propertyData.state),
+    [propertyData.state]
+  );
+
+  const availableCities = React.useMemo(
+    () => selectedState?.cities || [],
+    [selectedState]
+  );
+
+  const parsedLat = Number(propertyData.lat);
+  const parsedLng = Number(propertyData.lng);
+  const hasValidMapCoords = Number.isFinite(parsedLat) && Number.isFinite(parsedLng);
+  const mapCenter = hasValidMapCoords
+    ? { latitude: parsedLat, longitude: parsedLng }
+    : selectedState
+      ? { latitude: selectedState.latitude, longitude: selectedState.longitude }
+      : DEFAULT_VENEZUELA_CENTER;
+  const mapZoom = hasValidMapCoords ? 14 : selectedState ? 8 : 6;
+  const mapMarkers = hasValidMapCoords
+    ? [{ id: 'draft-location', latitude: parsedLat, longitude: parsedLng, variant: 'dot' as const }]
+    : [];
 
   React.useEffect(() => {
     async function fetchData() {
       setLoading(true);
       setError('');
 
-      const { data: types, error: typesError } = await supabase.from('property_types').select('*');
-      if (typesError) {
-        console.warn('Error cargando categorías de propiedades:', typesError);
+      let nextCategories: MobilePropertyType[] = [];
+      let nextAmenityCategories: MobileAmenityCategory[] = [];
+      let nextError = '';
+
+      try {
+        nextCategories = await fetchCreatePropertyTypes();
+      } catch (apiError) {
+        console.warn('Error cargando categorías desde backend web. Intentando fallback Supabase:', apiError);
+
+        const { data: types, error: typesError } = await supabase
+          .from('property_types')
+          .select('id, name, icon')
+          .order('name', { ascending: true });
+
+        if (typesError) {
+          nextError = 'No se pudieron cargar las categorías de propiedades.';
+          console.warn('Error cargando categorías desde Supabase:', typesError);
+        } else {
+          nextCategories = (types || []).map((type: any) => ({
+            id: Number(type.id),
+            name: normalizeText(type.name),
+            icon: type.icon || null,
+          }));
+        }
       }
 
-      const { data: ams, error: amenitiesError } = await supabase
-        .from('Amenity')
-        .select('id, name, iconKey, iconUrl, isActive, categoryId')
-        .order('name', { ascending: true });
+      try {
+        nextAmenityCategories = await fetchCreateAmenities();
+      } catch (apiError) {
+        console.warn('Error cargando servicios desde backend web. Intentando fallback Supabase:', apiError);
 
-      if (amenitiesError) {
-        const isPermissionError =
-          String((amenitiesError as any)?.code || '') === '42501' ||
-          String((amenitiesError as any)?.message || '').toLowerCase().includes('permission denied');
+        const { data: amenitiesData, error: amenitiesError } = await supabase
+          .from('Amenity')
+          .select('id, name, iconKey, iconUrl, isActive, categoryId')
+          .order('name', { ascending: true });
 
-        setError(
-          isPermissionError
-            ? 'No hay permisos para leer servicios (tabla Amenity). Revisa policies de Supabase.'
-            : 'No se pudieron cargar los servicios. Intenta de nuevo.'
-        );
-        console.warn('Error cargando servicios:', amenitiesError);
+        if (amenitiesError) {
+          if (!nextError) {
+            nextError = 'No se pudieron cargar los servicios.';
+          }
+          console.warn('Error cargando servicios desde Supabase:', amenitiesError);
+        } else {
+          const activeAmenities = (amenitiesData || []).filter((amenity: any) => amenity?.isActive !== false);
+          nextAmenityCategories = activeAmenities.length > 0
+            ? [{
+                id: 'default',
+                name: 'Servicios',
+                amenities: activeAmenities.map((amenity: any) => ({
+                  id: String(amenity.id),
+                  name: normalizeText(amenity.name),
+                  iconKey: amenity.iconKey || null,
+                  iconUrl: amenity.iconUrl || null,
+                  categoryId: amenity.categoryId ? String(amenity.categoryId) : null,
+                })),
+              }]
+            : [];
+        }
       }
 
-      const activeAmenities = (ams || []).filter((amenity: any) => amenity?.isActive !== false);
+      if (nextAmenityCategories.length === 0) {
+        console.warn('Usando catálogo fallback local de servicios para creación de propiedades.');
+        nextAmenityCategories = DEFAULT_CREATE_AMENITY_CATEGORIES;
+      }
 
-      setCategories(types || []);
-      setAmenities(activeAmenities);
+      setCategories(nextCategories);
+      setAmenityCategories(nextAmenityCategories);
+      setError(nextError);
       setLoading(false);
     }
     fetchData();
@@ -128,6 +244,82 @@ export default function PropertyCreationFlow() {
 
   function set(field: string, value: any) {
     setPropertyData(prev => ({ ...prev, [field]: value }));
+  }
+
+  function handleStateSelect(stateName: string) {
+    const state = findVenezuelaStateByName(stateName);
+    if (!state) return;
+
+    setPropertyData((prev) => ({
+      ...prev,
+      state: state.name,
+      city: state.cities.includes(prev.city) ? prev.city : '',
+      country: VENEZUELA_COUNTRY_NAME,
+      lat: prev.lat || String(state.latitude),
+      lng: prev.lng || String(state.longitude),
+    }));
+
+    setShowStateOptions(false);
+    setShowCityOptions(false);
+  }
+
+  function handleCitySelect(cityName: string) {
+    setPropertyData((prev) => ({ ...prev, city: cityName }));
+    setShowCityOptions(false);
+  }
+
+  async function handleUploadPhoto() {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso requerido', 'Necesitamos acceso a tu galeria para subir una imagen.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.75,
+    });
+
+    if (result.canceled || !result.assets?.length) return;
+
+    const asset = result.assets[0];
+    const ext = asset.uri.split('.').pop()?.toLowerCase() || 'jpg';
+    const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg';
+
+    setUploadingPhoto(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user?.id) {
+        throw new Error('Debes iniciar sesion para subir una imagen.');
+      }
+
+      const filePath = `homes/${user.id}-${Date.now()}.${ext}`;
+      const response = await fetch(asset.uri);
+      const blob = await response.blob();
+      const arrayBuffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(blob);
+      });
+
+      const { error: uploadError } = await supabase.storage
+        .from('images')
+        .upload(filePath, arrayBuffer, { contentType: mimeType, upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      set('photo', filePath);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'No se pudo subir la imagen.');
+    } finally {
+      setUploadingPhoto(false);
+    }
   }
 
   async function handlePublish() {
@@ -142,23 +334,38 @@ export default function PropertyCreationFlow() {
         throw new Error('Debes iniciar sesión para publicar una propiedad.');
       }
 
+      if (!selectedState) {
+        throw new Error('Selecciona un estado valido de Venezuela.');
+      }
+
+      if (!isVenezuelaCityForState(selectedState.name, propertyData.city)) {
+        throw new Error('Selecciona una ciudad valida para el estado indicado.');
+      }
+
+      if (!propertyData.photo) {
+        throw new Error('Debes subir al menos una imagen de la propiedad.');
+      }
+
       const selectedType = categories.find(c => c.id === selectedCategory);
       const parsedPrice = Number(propertyData.price);
-      const parsedLat = Number(propertyData.lat);
-      const parsedLng = Number(propertyData.lng);
+      const latitudeValue = Number.isFinite(parsedLat) ? parsedLat : null;
+      const longitudeValue = Number.isFinite(parsedLng) ? parsedLng : null;
 
-      const homePayload = {
+      if (latitudeValue === null || longitudeValue === null) {
+        throw new Error('Selecciona la ubicacion en el mapa para definir latitud y longitud.');
+      }
+
+      const baseHomePayload = {
         title: propertyData.title.trim() || null,
         description: propertyData.description.trim() || null,
+        photo: propertyData.photo || null,
         price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
         guests: propertyData.guests > 0 ? String(propertyData.guests) : '0',
         bedrooms: propertyData.bedrooms > 0 ? String(propertyData.bedrooms) : '0',
         bathrooms: propertyData.bathrooms > 0 ? String(propertyData.bathrooms) : '0',
         exactAddress: propertyData.address.trim() || null,
         municipality: propertyData.city.trim() || null,
-        country: propertyData.country.trim() || null,
-        lat: Number.isFinite(parsedLat) ? parsedLat : null,
-        lng: Number.isFinite(parsedLng) ? parsedLng : null,
+        country: VENEZUELA_COUNTRY_NAME,
         propertyTypeId: selectedCategory,
         categoryName: selectedType?.name ?? null,
         userId: user.id,
@@ -169,10 +376,49 @@ export default function PropertyCreationFlow() {
         publishStatus: PublishStatus.PENDING_APPROVAL,
       };
 
-      const { data: property, error: propError } = await supabase
-        .from('Home')
-        .insert([homePayload])
-        .select().single();
+      const insertHome = async (coordsMode: 'modern' | 'legacy', categoryMode: 'scalar' | 'array') => {
+        const categoryValue = selectedType?.name ?? null;
+        const payloadWithCategory = {
+          ...baseHomePayload,
+          categoryName: categoryMode === 'array' ? (categoryValue ? [categoryValue] : []) : categoryValue,
+          propertyTypeId: categoryMode === 'array'
+            ? (selectedCategory !== null ? [selectedCategory] : [])
+            : selectedCategory,
+        };
+
+        const payloadWithCoords = coordsMode === 'modern'
+          ? { ...payloadWithCategory, latitude: latitudeValue, longitude: longitudeValue }
+          : { ...payloadWithCategory, lat: latitudeValue, lng: longitudeValue };
+
+        return supabase
+          .from('Home')
+          .insert([payloadWithCoords])
+          .select()
+          .single();
+      };
+
+      let { data: property, error: propError } = await insertHome('modern', 'scalar');
+
+      // Compatibilidad con entornos donde categoryName/propertyTypeId son arrays.
+      if (propError?.message?.toLowerCase().includes('malformed array literal')) {
+        const retryArrayResult = await insertHome('modern', 'array');
+        property = retryArrayResult.data;
+        propError = retryArrayResult.error;
+      }
+
+      // Compatibilidad con esquemas legacy que aun usan lat/lng.
+      if (propError?.message?.includes("Could not find the 'latitude' column") || propError?.message?.includes("Could not find the 'longitude' column")) {
+        const legacyScalarResult = await insertHome('legacy', 'scalar');
+        property = legacyScalarResult.data;
+        propError = legacyScalarResult.error;
+
+        if (propError?.message?.toLowerCase().includes('malformed array literal')) {
+          const legacyArrayResult = await insertHome('legacy', 'array');
+          property = legacyArrayResult.data;
+          propError = legacyArrayResult.error;
+        }
+      }
+
       if (propError) throw propError;
 
       if (selectedAmenities.length > 0) {
@@ -186,7 +432,7 @@ export default function PropertyCreationFlow() {
       }
       setSubmitting(false);
       setStep(1);
-      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', country: '', lat: '', lng: '' });
+      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', country: VENEZUELA_COUNTRY_NAME, lat: '', lng: '', photo: '' });
       setSelectedCategory(null);
       setSelectedAmenities([]);
       alert('¡Propiedad publicada correctamente!');
@@ -240,10 +486,14 @@ export default function PropertyCreationFlow() {
                 onPress={() => setSelectedCategory(cat.id)}
               >
                 <View style={[s.categoryIcon, selectedCategory === cat.id && s.categoryIconActive]}>
-                  <Feather name="home" size={22} color={selectedCategory === cat.id ? '#fff' : '#64748b'} />
+                  <MaterialCommunityIcons
+                    name={getPropertyTypeIcon(cat.icon)}
+                    size={24}
+                    color={selectedCategory === cat.id ? '#fff' : '#64748b'}
+                  />
                 </View>
                 <Text style={[s.categoryName, selectedCategory === cat.id && s.categoryNameActive]} numberOfLines={2}>
-                  {cat.name}
+                  {normalizeText(cat.name)}
                 </Text>
                 {selectedCategory === cat.id && (
                   <View style={s.checkBadge}>
@@ -258,7 +508,7 @@ export default function PropertyCreationFlow() {
         {/* PASO 2: Amenidades */}
         {step === 2 && (
           <View style={s.amenityList}>
-            {amenities.length === 0 ? (
+            {amenityCategories.length === 0 ? (
               <View style={s.emptyInfoBox}>
                 <Feather name="info" size={16} color="#64748b" />
                 <Text style={s.emptyInfoText}>
@@ -266,26 +516,32 @@ export default function PropertyCreationFlow() {
                 </Text>
               </View>
             ) : (
-              amenities.map(am => {
-                const amenityId = String(am.id);
-                const active = selectedAmenities.includes(amenityId);
-                return (
-                  <TouchableOpacity
-                    key={amenityId}
-                    style={[s.amenityRow, active && s.amenityRowActive]}
-                    onPress={() =>
-                      setSelectedAmenities(prev =>
-                        active ? prev.filter(id => id !== amenityId) : [...prev, amenityId]
-                      )
-                    }
-                  >
-                    <View style={[s.amenityDot, active && s.amenityDotActive]}>
-                      <Feather name="check" size={14} color={active ? '#fff' : 'transparent'} />
-                    </View>
-                    <Text style={[s.amenityText, active && s.amenityTextActive]}>{am.name}</Text>
-                  </TouchableOpacity>
-                );
-              })
+              amenityCategories.map(category => (
+                <View key={category.id} style={s.amenitySection}>
+                  <Text style={s.amenitySectionTitle}>{normalizeText(category.name)}</Text>
+                  {category.amenities.map(am => {
+                    const amenityId = String(am.id);
+                    const active = selectedAmenities.includes(amenityId);
+
+                    return (
+                      <TouchableOpacity
+                        key={amenityId}
+                        style={[s.amenityRow, active && s.amenityRowActive]}
+                        onPress={() =>
+                          setSelectedAmenities(prev =>
+                            active ? prev.filter(id => id !== amenityId) : [...prev, amenityId]
+                          )
+                        }
+                      >
+                        <View style={[s.amenityDot, active && s.amenityDotActive]}>
+                          <Feather name="check" size={14} color={active ? '#fff' : 'transparent'} />
+                        </View>
+                        <Text style={[s.amenityText, active && s.amenityTextActive]}>{normalizeText(am.name)}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))
             )}
             {error ? (
               <View style={s.errorBox}>
@@ -316,9 +572,9 @@ export default function PropertyCreationFlow() {
               multiline
               style={[s.input, s.inputMultiline]}
             />
-            <Text style={s.inputLabel}>Precio por noche (USD)</Text>
+            <Text style={s.inputLabel}>Precio por noche (EUR)</Text>
             <View style={s.priceRow}>
-              <Text style={s.priceCurrency}>$</Text>
+              <Text style={s.priceCurrency}>€</Text>
               <TextInput
                 placeholder="0"
                 placeholderTextColor="#94a3b8"
@@ -346,19 +602,92 @@ export default function PropertyCreationFlow() {
               value={propertyData.address} onChangeText={t => set('address', t)} style={s.input} />
             <View style={s.rowInputs}>
               <View style={{ flex: 1, marginRight: 8 }}>
-                <Text style={s.inputLabel}>Ciudad</Text>
-                <TextInput placeholder="Ciudad" placeholderTextColor="#94a3b8"
-                  value={propertyData.city} onChangeText={t => set('city', t)} style={s.input} />
+                <Text style={s.inputLabel}>Estado</Text>
+                <TouchableOpacity
+                  style={s.selectInput}
+                  onPress={() => {
+                    setShowStateOptions((prev) => !prev);
+                    setShowCityOptions(false);
+                  }}
+                >
+                  <Text style={propertyData.state ? s.selectValue : s.selectPlaceholder}>
+                    {propertyData.state || 'Selecciona un estado'}
+                  </Text>
+                  <Feather name={showStateOptions ? 'chevron-up' : 'chevron-down'} size={16} color="#64748b" />
+                </TouchableOpacity>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={s.inputLabel}>Estado / Dpto.</Text>
-                <TextInput placeholder="Estado" placeholderTextColor="#94a3b8"
-                  value={propertyData.state} onChangeText={t => set('state', t)} style={s.input} />
+                <Text style={s.inputLabel}>Municipio</Text>
+                <TouchableOpacity
+                  style={[s.selectInput, !selectedState && s.selectInputDisabled]}
+                  onPress={() => {
+                    if (!selectedState) return;
+                    setShowCityOptions((prev) => !prev);
+                    setShowStateOptions(false);
+                  }}
+                  disabled={!selectedState}
+                >
+                  <Text style={propertyData.city ? s.selectValue : s.selectPlaceholder}>
+                    {propertyData.city || 'Seleccione uno.'}
+                  </Text>
+                  <Feather name={showCityOptions ? 'chevron-up' : 'chevron-down'} size={16} color="#64748b" />
+                </TouchableOpacity>
               </View>
             </View>
-            <Text style={s.inputLabel}>País</Text>
-            <TextInput placeholder="País" placeholderTextColor="#94a3b8"
-              value={propertyData.country} onChangeText={t => set('country', t)} style={s.input} />
+
+            {showStateOptions && (
+              <ScrollView style={s.optionsPanel} nestedScrollEnabled>
+                {VENEZUELA_STATES.map((state) => (
+                  <TouchableOpacity
+                    key={state.code}
+                    style={[s.optionRow, propertyData.state === state.name && s.optionRowActive]}
+                    onPress={() => handleStateSelect(state.name)}
+                  >
+                    <Text style={[s.optionText, propertyData.state === state.name && s.optionTextActive]}>{state.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            {showCityOptions && selectedState && (
+              <ScrollView style={s.optionsPanel} nestedScrollEnabled>
+                {availableCities.map((city) => (
+                  <TouchableOpacity
+                    key={city}
+                    style={[s.optionRow, propertyData.city === city && s.optionRowActive]}
+                    onPress={() => handleCitySelect(city)}
+                  >
+                    <Text style={[s.optionText, propertyData.city === city && s.optionTextActive]}>{city}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+
+            <Text style={s.inputLabel}>Subir imagen</Text>
+            <TouchableOpacity style={s.uploadBox} onPress={handleUploadPhoto} disabled={uploadingPhoto}>
+              {propertyData.photo ? (
+                <Image
+                  source={{ uri: getPublicImageUrl(propertyData.photo) || propertyData.photo }}
+                  style={s.uploadPreview}
+                />
+              ) : (
+                <View style={s.uploadPlaceholder}>
+                  <Feather name="image" size={20} color="#64748b" />
+                  <Text style={s.uploadPlaceholderText}>Sin imagen seleccionada</Text>
+                </View>
+              )}
+              <View style={s.uploadActionRow}>
+                {uploadingPhoto ? (
+                  <ActivityIndicator size="small" color={ORANGE} />
+                ) : (
+                  <Feather name="upload" size={16} color={ORANGE} />
+                )}
+                <Text style={s.uploadActionText}>
+                  {uploadingPhoto ? 'Subiendo...' : propertyData.photo ? 'Cambiar imagen' : 'Seleccionar imagen'}
+                </Text>
+              </View>
+              <Text style={s.uploadHint}>La imagen es obligatoria. Si te equivocas, sube otra aqui mismo.</Text>
+            </TouchableOpacity>
             <View style={s.rowInputs}>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <Text style={s.inputLabel}>Latitud</Text>
@@ -370,6 +699,19 @@ export default function PropertyCreationFlow() {
                 <TextInput placeholder="0.000000" placeholderTextColor="#94a3b8" keyboardType="numeric"
                   value={propertyData.lng} onChangeText={t => set('lng', t)} style={s.input} />
               </View>
+            </View>
+            <Text style={s.mapHint}>Toca el mapa para ubicar la propiedad como en la web.</Text>
+            <View style={s.mapContainer}>
+              <OsmLeafletMap
+                center={mapCenter}
+                zoom={mapZoom}
+                markers={mapMarkers}
+                onMapPress={(coords) => {
+                  if (!coords) return;
+                  set('lat', coords.latitude.toFixed(6));
+                  set('lng', coords.longitude.toFixed(6));
+                }}
+              />
             </View>
             {error ? (
               <View style={s.errorBox}>
@@ -438,6 +780,8 @@ const s = StyleSheet.create({
 
   // Amenidades
   amenityList: { gap: 10 },
+  amenitySection: { gap: 10, marginBottom: 10 },
+  amenitySectionTitle: { fontSize: 14, fontWeight: '700', color: '#334155', marginBottom: 2 },
   emptyInfoBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#f8fafc',
     borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0',
@@ -457,11 +801,76 @@ const s = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: Platform.OS === 'ios' ? 14 : 10,
     fontSize: 15, color: '#0f172a',
   },
+  inputDisabled: { backgroundColor: '#f8fafc', color: '#64748b' },
+  selectInput: {
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  selectInputDisabled: { backgroundColor: '#f8fafc' },
+  selectPlaceholder: { color: '#94a3b8', fontSize: 15 },
+  selectValue: { color: '#0f172a', fontSize: 15 },
+  optionsPanel: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    maxHeight: 200,
+  },
+  optionRow: { paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  optionRowActive: { backgroundColor: '#fff7ed' },
+  optionText: { color: '#334155', fontSize: 14 },
+  optionTextActive: { color: ORANGE, fontWeight: '700' },
+  uploadBox: {
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  uploadPreview: {
+    width: '100%',
+    height: 170,
+    borderRadius: 10,
+    backgroundColor: '#e2e8f0',
+  },
+  uploadPlaceholder: {
+    width: '100%',
+    height: 130,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  uploadPlaceholderText: { color: '#64748b', fontSize: 13 },
+  uploadActionRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  uploadActionText: { color: ORANGE, fontWeight: '700', fontSize: 13 },
+  uploadHint: { color: '#64748b', fontSize: 12 },
   inputMultiline: { height: 100, textAlignVertical: 'top', paddingTop: 12 },
   priceRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, paddingLeft: 14 },
   priceCurrency: { fontSize: 18, fontWeight: '700', color: '#64748b', marginRight: 4 },
   priceInput: { flex: 1, borderWidth: 0, paddingLeft: 0 },
   rowInputs: { flexDirection: 'row' },
+  mapHint: { marginTop: 12, marginBottom: 8, color: '#64748b', fontSize: 12 },
+  mapContainer: {
+    height: 220,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#fff',
+  },
 
   // Counter
   divider: { height: 1, backgroundColor: '#f1f5f9', marginVertical: 16 },

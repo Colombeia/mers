@@ -15,6 +15,41 @@ export interface AdminUser {
   };
 }
 
+export interface MobilePropertyType {
+  id: number;
+  name: string;
+  icon: string | null;
+}
+
+export interface MobileAmenity {
+  id: string;
+  name: string;
+  iconKey?: string | null;
+  iconUrl?: string | null;
+  categoryId?: string | null;
+}
+
+export interface MobileAmenityCategory {
+  id: string;
+  name: string;
+  amenities: MobileAmenity[];
+}
+
+export const DEFAULT_CREATE_AMENITY_CATEGORIES: MobileAmenityCategory[] = [
+  {
+    id: 'fallback-essential-services',
+    name: 'Servicios destacados',
+    amenities: [
+      { id: 'fallback-wifi', name: 'WiFi', iconKey: 'wifi', iconUrl: null, categoryId: 'fallback-essential-services' },
+      { id: 'fallback-pool', name: 'Piscina', iconKey: 'pool', iconUrl: null, categoryId: 'fallback-essential-services' },
+      { id: 'fallback-air-conditioning', name: 'Aire acondicionado', iconKey: 'wind', iconUrl: null, categoryId: 'fallback-essential-services' },
+      { id: 'fallback-kitchen', name: 'Cocina equipada', iconKey: 'coffee', iconUrl: null, categoryId: 'fallback-essential-services' },
+      { id: 'fallback-parking', name: 'Estacionamiento', iconKey: 'truck', iconUrl: null, categoryId: 'fallback-essential-services' },
+      { id: 'fallback-tv', name: 'TV', iconKey: 'tv', iconUrl: null, categoryId: 'fallback-essential-services' },
+    ],
+  },
+];
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -179,6 +214,111 @@ const normalizeAdminUser = (rawUser: unknown, index: number): AdminUser => {
   };
 };
 
+const normalizePossiblyMisencodedText = (value: unknown): string => {
+  const text = getString(value).trim();
+
+  if (!text) return '';
+  if (!text.includes('Ã') && !text.includes('Â')) return text;
+
+  try {
+    const bytes = Uint8Array.from(text, (char) => char.charCodeAt(0));
+    return new TextDecoder('utf-8').decode(bytes).trim() || text;
+  } catch {
+    return text;
+  }
+};
+
+const extractBracketBlock = (source: string, startIndex: number): string | null => {
+  if (startIndex < 0 || startIndex >= source.length || source[startIndex] !== '[') {
+    return null;
+  }
+
+  let depth = 0;
+
+  for (let index = startIndex; index < source.length; index += 1) {
+    const char = source[index];
+
+    if (char === '[') depth += 1;
+    if (char === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        return source.slice(startIndex, index + 1);
+      }
+    }
+  }
+
+  return null;
+};
+
+const parseAmenitiesFromProductionHtml = (html: string): MobileAmenityCategory[] => {
+  const categoryTokens = ['\\"categories\\":', '"categories":'];
+
+  for (const token of categoryTokens) {
+    const tokenIndex = html.indexOf(token);
+    if (tokenIndex < 0) continue;
+
+    const arrayStart = html.indexOf('[', tokenIndex + token.length);
+    const rawBlock = extractBracketBlock(html, arrayStart);
+
+    if (!rawBlock) continue;
+
+    const normalizedBlock = token.includes('\\"')
+      ? rawBlock.replace(/\\"/g, '"').replace(/\\\\/g, '\\')
+      : rawBlock;
+
+    try {
+      const parsed = JSON.parse(normalizedBlock);
+
+      if (!Array.isArray(parsed)) {
+        continue;
+      }
+
+      return parsed
+        .map((category) => ({
+          id: getString(isRecord(category) ? category.id : '').trim(),
+          name: normalizePossiblyMisencodedText(isRecord(category) ? category.name : ''),
+          amenities: (isRecord(category) && Array.isArray(category.amenities) ? category.amenities : [])
+            .map((amenity) => ({
+              id: getString(isRecord(amenity) ? amenity.id : '').trim(),
+              name: normalizePossiblyMisencodedText(isRecord(amenity) ? amenity.name : ''),
+              iconKey: getString(isRecord(amenity) ? amenity.iconKey : '').trim() || null,
+              iconUrl: getString(isRecord(amenity) ? amenity.iconUrl : '').trim() || null,
+              categoryId: getString(isRecord(amenity) ? amenity.categoryId : '').trim() || null,
+            }))
+            .filter((amenity) => !!amenity.id && !!amenity.name),
+        }))
+        .filter((category) => !!category.id && !!category.name && category.amenities.length > 0);
+    } catch {
+      continue;
+    }
+  }
+
+  return [];
+};
+
+const fetchCreateAmenitiesFromProductionHtml = async (apiBaseUrl: string): Promise<MobileAmenityCategory[]> => {
+  const response = await appFetch(`${apiBaseUrl}/create/test/amenities`, {
+    method: 'GET',
+    headers: {
+      Accept: 'text/html',
+    },
+  });
+
+  const html = await response.text();
+
+  if (!response.ok) {
+    throw new Error(`No se pudo cargar HTML de amenidades en producción (HTTP ${response.status}).`);
+  }
+
+  const categories = parseAmenitiesFromProductionHtml(html);
+
+  if (categories.length === 0) {
+    throw new Error('No se pudo extraer el catálogo de servicios desde HTML de producción.');
+  }
+
+  return categories;
+};
+
 const getSessionAccessToken = async (): Promise<string> => {
   const {
     data: { session },
@@ -243,6 +383,90 @@ const countByUser = async (
 
   return count;
 };
+
+export async function fetchCreatePropertyTypes(): Promise<MobilePropertyType[]> {
+  const apiBaseUrl = getApiBaseUrl();
+
+  if (!apiBaseUrl) {
+    throw new Error('Configuración faltante: EXPO_PUBLIC_API_BASE_URL.');
+  }
+
+  const response = await appFetch(`${apiBaseUrl}/api/property-types`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  const rawResponseText = await response.text();
+  const payload = parseApiPayload(rawResponseText);
+
+  if (!response.ok) {
+    throw new Error(getMessageFromPayload(payload) || `No se pudieron cargar las categorías (HTTP ${response.status}).`);
+  }
+
+  const propertyTypes = Array.isArray(payload) ? payload : [];
+
+  return propertyTypes.map((item) => ({
+    id: getNumber(isRecord(item) ? item.id : null),
+    name: normalizePossiblyMisencodedText(isRecord(item) ? item.name : ''),
+    icon: getString(isRecord(item) ? item.icon : '').trim() || null,
+  })).filter((item) => item.id > 0 && !!item.name);
+}
+
+export async function fetchCreateAmenities(): Promise<MobileAmenityCategory[]> {
+  const apiBaseUrl = getApiBaseUrl();
+
+  if (!apiBaseUrl) {
+    throw new Error('Configuración faltante: EXPO_PUBLIC_API_BASE_URL.');
+  }
+
+  const response = await appFetch(`${apiBaseUrl}/api/amenities-mobile`, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  const rawResponseText = await response.text();
+  const payload = parseApiPayload(rawResponseText);
+
+  if (!response.ok) {
+    if (response.status === 404) {
+      return fetchCreateAmenitiesFromProductionHtml(apiBaseUrl);
+    }
+
+    throw new Error(getMessageFromPayload(payload) || `No se pudieron cargar los servicios (HTTP ${response.status}).`);
+  }
+
+  const categories = Array.isArray(payload)
+    ? payload
+    : isRecord(payload) && Array.isArray(payload.categories)
+    ? payload.categories
+    : [];
+
+  return categories
+    .map((category) => {
+      const amenitiesRaw = isRecord(category) && Array.isArray(category.amenities)
+        ? category.amenities
+        : [];
+
+      return {
+        id: getString(isRecord(category) ? category.id : '').trim(),
+        name: normalizePossiblyMisencodedText(isRecord(category) ? category.name : ''),
+        amenities: amenitiesRaw
+          .map((amenity) => ({
+            id: getString(isRecord(amenity) ? amenity.id : '').trim(),
+            name: normalizePossiblyMisencodedText(isRecord(amenity) ? amenity.name : ''),
+            iconKey: getString(isRecord(amenity) ? amenity.iconKey : '').trim() || null,
+            iconUrl: getString(isRecord(amenity) ? amenity.iconUrl : '').trim() || null,
+            categoryId: getString(isRecord(amenity) ? amenity.categoryId : '').trim() || null,
+          }))
+          .filter((amenity) => !!amenity.id && !!amenity.name),
+      };
+    })
+    .filter((category) => !!category.id && !!category.name && category.amenities.length > 0);
+}
 
 const fetchAdminUsersFromSupabaseFallback = async (): Promise<AdminUser[]> => {
   const {

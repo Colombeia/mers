@@ -875,7 +875,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
       id: home.id,
       latitude,
       longitude,
-      label: `$${Math.round(Number(home.price || 0))}`,
+      label: `€${Math.round(Number(home.price || 0))}`,
       variant: 'chip',
     }));
   }, [filteredHomesForMap]);
@@ -1319,7 +1319,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
           </Text>
 
           <View style={styles.priceRow}>
-            <Text style={styles.price}>${home.price || 0}</Text>
+            <Text style={styles.price}>€{home.price || 0}</Text>
             <Text style={styles.priceLabel}> / noche por persona</Text>
 
             <TouchableOpacity
@@ -1596,7 +1596,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
                             : ''}
                         </Text>
                         <Text style={styles.searchResultsPreviewPrice}>
-                          ${Math.round(Number(selectedMapPreviewHome.price || 0))} / noche
+                          €{Math.round(Number(selectedMapPreviewHome.price || 0))} / noche
                         </Text>
                       </View>
                     </TouchableOpacity>

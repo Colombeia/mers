@@ -498,5 +498,5 @@ export const formatCurrencyAmount = (amount: number, currency: WithdrawalCurrenc
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  return currency === WithdrawalCurrency.USD ? `$${formatted}` : `Bs. ${formatted}`;
+  return currency === WithdrawalCurrency.USD ? `€${formatted}` : `Bs. ${formatted}`;
 };
