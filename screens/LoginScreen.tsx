@@ -111,6 +111,10 @@ export default function LoginScreen({ navigation, route }: any) {
     }
   };
 
+  const handleForgotPassword = async () => {
+    navigation.navigate('ForgotPassword', { email: email.trim() });
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -173,6 +177,16 @@ export default function LoginScreen({ navigation, route }: any) {
                 />
               </TouchableOpacity>
             </View>
+
+            {isLogin ? (
+              <TouchableOpacity
+                style={styles.forgotPasswordButton}
+                onPress={handleForgotPassword}
+                disabled={loading}
+              >
+                <Text style={styles.forgotPasswordText}>¿Olvidaste tu contraseña?</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <TouchableOpacity
@@ -276,6 +290,15 @@ const styles = StyleSheet.create({
   },
   eyeButton: {
     paddingHorizontal: 12,
+  },
+  forgotPasswordButton: {
+    alignSelf: 'flex-end',
+    marginTop: 10,
+  },
+  forgotPasswordText: {
+    fontSize: 13,
+    color: '#ea580c',
+    fontWeight: '600',
   },
   button: {
     backgroundColor: '#ea580c',
