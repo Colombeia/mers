@@ -16,6 +16,7 @@ import { Feather } from "@expo/vector-icons";
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase, getPublicImageUrl } from "../lib/supabase";
+import { getBankName } from '../constants/banks';
 import { User, UserRole } from "../types";
 
 interface ProfileScreenProps {
@@ -24,6 +25,8 @@ interface ProfileScreenProps {
 
 export default function ProfileScreen({ navigation }: ProfileScreenProps) {
   const [user, setUser] = useState<User | null>(null);
+  const [withdrawalBank, setWithdrawalBank] = useState('');
+  const [withdrawalAccount, setWithdrawalAccount] = useState('');
   const [loading, setLoading] = useState(true);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const { userRole: realRole, viewMode, setViewMode } = useAppMode();
@@ -42,6 +45,7 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
     try {
       const { data: userData } = await supabase.auth.getUser();
       if (userData?.user?.id) {
+        const metadata = (userData.user.user_metadata as Record<string, unknown>) || {};
         const { data: userProfile } = await supabase
           .from("User")
           .select("*")
@@ -51,6 +55,9 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
         if (userProfile) {
           setUser(userProfile);
         }
+
+        setWithdrawalBank(String(metadata.withdrawalBank || ''));
+        setWithdrawalAccount(String(metadata.withdrawalAccount || ''));
       }
     } catch (error) {
       console.error("Error al cargar perfil:", error);
@@ -280,12 +287,15 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
 
         <View style={styles.infoItem}>
           <View style={styles.infoIconContainer}>
-            <Feather name="shield" size={20} color="#64748b" />
+            <Feather name="credit-card" size={20} color="#64748b" />
           </View>
           <View style={styles.infoContent}>
-            <Text style={styles.infoLabel}>ID de Usuario</Text>
+            <Text style={styles.infoLabel}>Método de retiro</Text>
             <Text style={styles.infoValue} numberOfLines={1}>
-              {user?.id ? `${user.id.substring(0, 20)}...` : 'No disponible'}
+              Banco: {withdrawalBank ? getBankName(withdrawalBank) : 'No configurado'}
+            </Text>
+            <Text style={styles.infoValue} numberOfLines={1}>
+              Cuenta: {withdrawalAccount || 'No configurada'}
             </Text>
           </View>
         </View>

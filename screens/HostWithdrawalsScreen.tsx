@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -46,6 +46,8 @@ const FILTER_LABELS: Record<FilterTab, string> = {
   cancelled: 'Cancelado',
 };
 
+const CURRENCY_ORDER: WithdrawalCurrency[] = [WithdrawalCurrency.VES, WithdrawalCurrency.USD];
+
 const matchesFilter = (status: WithdrawalStatus, filter: FilterTab): boolean => {
   switch (filter) {
     case 'pending':
@@ -68,7 +70,7 @@ interface WalletCardProps {
 
 function WalletCard({ currency, balance }: WalletCardProps) {
   const fmt = (n: number) => formatCurrencyAmount(n, currency);
-  const currencyLabel = currency === WithdrawalCurrency.USD ? 'EUR' : currency;
+  const currencyLabel = currency === WithdrawalCurrency.USD ? 'EUR' : 'Bs';
   return (
     <View style={styles.walletCard}>
       <Text style={styles.walletCurrency}>{currencyLabel}</Text>
@@ -144,7 +146,7 @@ interface NewWithdrawalModalProps {
 }
 
 function NewWithdrawalModal({ visible, wallets, onClose, onSuccess }: NewWithdrawalModalProps) {
-  const [currency, setCurrency] = useState<WithdrawalCurrency>(WithdrawalCurrency.USD);
+  const [currency, setCurrency] = useState<WithdrawalCurrency>(WithdrawalCurrency.VES);
   const [method, setMethod] = useState<WithdrawalMethod>(WithdrawalMethod.ZELLE);
   const [amount, setAmount] = useState('');
   const [details, setDetails] = useState<Record<string, string>>({});
@@ -153,10 +155,24 @@ function NewWithdrawalModal({ visible, wallets, onClose, onSuccess }: NewWithdra
   const availableMethods = getMethodsForCurrency(currency);
   const currentBalance = wallets[currency];
 
+  const getDefaultAmount = (value: number): string => {
+    if (!Number.isFinite(value) || value <= 0) {
+      return '';
+    }
+    return value.toFixed(2);
+  };
+
+  useEffect(() => {
+    if (!visible) return;
+
+    setAmount(getDefaultAmount(currentBalance.availableToWithdraw));
+  }, [visible, currency, currentBalance.availableToWithdraw]);
+
   const handleCurrencyChange = (c: WithdrawalCurrency) => {
     setCurrency(c);
     const methods = getMethodsForCurrency(c);
     setMethod(methods[0]);
+    setAmount(getDefaultAmount(wallets[c].availableToWithdraw));
     setDetails({});
   };
 
@@ -247,14 +263,14 @@ function NewWithdrawalModal({ visible, wallets, onClose, onSuccess }: NewWithdra
           {/* Moneda */}
           <Text style={styles.fieldLabel}>Moneda</Text>
           <View style={styles.chipRow}>
-            {Object.values(WithdrawalCurrency).map((c) => (
+            {CURRENCY_ORDER.map((c) => (
               <TouchableOpacity
                 key={c}
                 style={[styles.chip, currency === c && styles.chipActive]}
                 onPress={() => handleCurrencyChange(c)}
               >
                 <Text style={[styles.chipText, currency === c && styles.chipTextActive]}>
-                  {c === WithdrawalCurrency.USD ? 'EUR' : c}
+                  {c === WithdrawalCurrency.USD ? 'EUR' : 'Bs'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -288,7 +304,9 @@ function NewWithdrawalModal({ visible, wallets, onClose, onSuccess }: NewWithdra
           </View>
 
           {/* Monto */}
-          <Text style={styles.fieldLabel}>Monto ({currency})</Text>
+          <Text style={styles.fieldLabel}>
+            Monto ({currency === WithdrawalCurrency.USD ? 'EUR' : 'Bs'})
+          </Text>
           <TextInput
             style={styles.input}
             value={amount}
@@ -418,8 +436,8 @@ export default function HostWithdrawalsScreen({ navigation }: Props) {
             {/* Wallet cards */}
             {data && (
               <View style={styles.wallets}>
-                <WalletCard currency={WithdrawalCurrency.USD} balance={data.wallets.USD} />
                 <WalletCard currency={WithdrawalCurrency.VES} balance={data.wallets.VES} />
+                <WalletCard currency={WithdrawalCurrency.USD} balance={data.wallets.USD} />
               </View>
             )}
 

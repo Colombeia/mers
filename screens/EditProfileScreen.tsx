@@ -10,10 +10,12 @@ import {
   ActivityIndicator,
   SafeAreaView,
   Image,
+  Modal,
 } from 'react-native';
 import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+import { VENEZUELAN_BANKS, getBankName } from '../constants/banks';
 import { User } from '../types';
 
 interface EditProfileScreenProps {
@@ -28,7 +30,10 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [email, setEmail] = useState('');
+  const [cedulaOrRif, setCedulaOrRif] = useState('');
+  const [withdrawalBank, setWithdrawalBank] = useState('');
+  const [withdrawalAccount, setWithdrawalAccount] = useState('');
+  const [showBankPicker, setShowBankPicker] = useState(false);
 
   useEffect(() => {
     loadUserProfile();
@@ -38,6 +43,7 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
     try {
       const { data: userData } = await supabase.auth.getUser();
       if (userData?.user?.id) {
+        const metadata = (userData.user.user_metadata as Record<string, unknown>) || {};
         const { data: userProfile } = await supabase
           .from('User')
           .select('*')
@@ -49,8 +55,11 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
           setFirstName(userProfile.firstName || '');
           setLastName(userProfile.lastName || '');
           setPhoneNumber(userProfile.phoneNumber || '');
-          setEmail(userProfile.email || '');
         }
+
+        setCedulaOrRif(String(metadata.cedulaOrRif || ''));
+        setWithdrawalBank(String(metadata.withdrawalBank || ''));
+        setWithdrawalAccount(String(metadata.withdrawalAccount || ''));
       }
     } catch (error) {
       console.error('Error al cargar perfil:', error);
@@ -81,6 +90,18 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
         console.error('Error al actualizar perfil:', error);
         Alert.alert('Error', `No se pudo guardar los cambios: ${error.message}`);
         return;
+      }
+
+      const { error: metadataError } = await supabase.auth.updateUser({
+        data: {
+          cedulaOrRif: cedulaOrRif.trim(),
+          withdrawalBank: withdrawalBank.trim(),
+          withdrawalAccount: withdrawalAccount.trim(),
+        },
+      });
+
+      if (metadataError) {
+        console.warn('Error al guardar método de retiro en metadata:', metadataError);
       }
 
       Alert.alert('Éxito', 'Perfil actualizado correctamente', [
@@ -151,11 +172,16 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
           </View>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>Email</Text>
-            <View style={styles.disabledInputContainer}>
-              <Text style={styles.disabledInputText}>{email}</Text>
-              <Text style={styles.helperText}>No se puede cambiar el email</Text>
-            </View>
+            <Text style={styles.label}>Cédula o RIF</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ej: V-12345678 o J-12345678-9"
+              placeholderTextColor="#cbd5e1"
+              value={cedulaOrRif}
+              onChangeText={setCedulaOrRif}
+              editable={!saving}
+              autoCapitalize="characters"
+            />
           </View>
 
           <View style={styles.formGroup}>
@@ -167,6 +193,32 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
               value={phoneNumber}
               onChangeText={setPhoneNumber}
               keyboardType="phone-pad"
+              editable={!saving}
+            />
+          </View>
+
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Banco de retiro</Text>
+            <TouchableOpacity
+              style={[styles.input, styles.selectorInput]}
+              onPress={() => setShowBankPicker(true)}
+              disabled={saving}
+            >
+              <Text style={[styles.selectorText, !withdrawalBank && styles.selectorPlaceholder]}>
+                {withdrawalBank ? getBankName(withdrawalBank) : 'Selecciona un banco'}
+              </Text>
+              <Feather name="chevron-down" size={18} color="#64748b" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Cuenta de retiro</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ej: 0102-XXXX-XXXX-XXXX"
+              placeholderTextColor="#cbd5e1"
+              value={withdrawalAccount}
+              onChangeText={setWithdrawalAccount}
               editable={!saving}
             />
           </View>
@@ -198,6 +250,37 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
           </View>
         </View>
       </ScrollView>
+
+      <Modal
+        visible={showBankPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowBankPicker(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Selecciona banco de retiro</Text>
+            <ScrollView style={styles.modalList}>
+              {VENEZUELAN_BANKS.map((bank) => (
+                <TouchableOpacity
+                  key={`${bank.code}-${bank.value}`}
+                  style={styles.bankItem}
+                  onPress={() => {
+                    setWithdrawalBank(bank.value);
+                    setShowBankPicker(false);
+                  }}
+                >
+                  <Text style={styles.bankItemText}>{`${bank.name} (${bank.code})`}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity style={styles.modalCancel} onPress={() => setShowBankPicker(false)}>
+              <Text style={styles.modalCancelText}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -267,6 +350,20 @@ const styles = StyleSheet.create({
     color: '#1e293b',
     backgroundColor: '#ffffff',
   },
+  selectorInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectorText: {
+    fontSize: 16,
+    color: '#1e293b',
+    flex: 1,
+    marginRight: 8,
+  },
+  selectorPlaceholder: {
+    color: '#94a3b8',
+  },
   disabledInputContainer: {
     borderWidth: 1,
     borderColor: '#e2e8f0',
@@ -320,5 +417,47 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#ffffff',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 16,
+    maxHeight: '70%',
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#1e293b',
+    marginBottom: 12,
+  },
+  modalList: {
+    marginBottom: 12,
+  },
+  bankItem: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  bankItemText: {
+    fontSize: 15,
+    color: '#334155',
+  },
+  modalCancel: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#64748b',
   },
 });
