@@ -3,17 +3,20 @@ import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PropertyCreationFlow from '../components/PropertyCreationFlow';
 
-export default function CreatePropertyScreen({ navigation }) {
+export default function CreatePropertyScreen({ navigation, route }) {
+  const homeId = route?.params?.homeId ?? null;
+  const isEditing = !!homeId;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Text style={{ fontSize: 18 }}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>Crear Propiedad</Text>
+        <Text style={styles.title}>{isEditing ? 'Editar Propiedad' : 'Crear Propiedad'}</Text>
         <View style={{ width: 24 }} />
       </View>
-      <PropertyCreationFlow />
+      <PropertyCreationFlow homeId={homeId} onSaved={() => navigation.goBack()} />
     </SafeAreaView>
   );
 }

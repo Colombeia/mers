@@ -47,9 +47,46 @@ const STATE_BY_NORMALIZED_NAME = VENEZUELA_STATES.reduce<Record<string, Venezuel
   return acc;
 }, {});
 
+const STATE_BY_CODE = VENEZUELA_STATES.reduce<Record<string, VenezuelaStateOption>>((acc, state) => {
+  acc[String(state.code || '').trim().toUpperCase()] = state;
+  return acc;
+}, {});
+
 export const findVenezuelaStateByName = (name: string) =>
   STATE_BY_NORMALIZED_NAME[normalizeLocationName(name)] ?? null;
 
+export const findVenezuelaStateByCode = (code: string) =>
+  STATE_BY_CODE[String(code || '').trim().toUpperCase()] ?? null;
+
+export const getStateCodeByName = (name: string) =>
+  findVenezuelaStateByName(name)?.code ?? '';
+
+export const getStateNameByCode = (code: string) =>
+  findVenezuelaStateByCode(code)?.name ?? '';
+
+export const toVenezuelaLocationValue = (value: string) =>
+  normalizeLocationName(value)
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toUpperCase();
+
+export const getMunicipalityValueForState = (stateName: string, cityName: string) => {
+  const state = findVenezuelaStateByName(stateName) || findVenezuelaStateByCode(stateName);
+  if (!state) return toVenezuelaLocationValue(cityName);
+
+  const target = normalizeLocationName(cityName);
+  const matchedCity = state.cities.find((city) => normalizeLocationName(city) === target);
+  return toVenezuelaLocationValue(matchedCity || cityName);
+};
+
+export const getMunicipalityLabelForState = (stateName: string, municipalityValue: string) => {
+  const state = findVenezuelaStateByName(stateName) || findVenezuelaStateByCode(stateName);
+  if (!state) return municipalityValue;
+
+  const target = toVenezuelaLocationValue(municipalityValue);
+  const matchedCity = state.cities.find((city) => toVenezuelaLocationValue(city) === target);
+  return matchedCity || municipalityValue;
+};
 export const isVenezuelaCityForState = (stateName: string, cityName: string) => {
   const state = findVenezuelaStateByName(stateName);
   if (!state) return false;

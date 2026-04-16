@@ -37,7 +37,6 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
         .from('Home')
         .select('*')
         .eq('userId', user.id)
-        .eq('publishStatus', PublishStatus.APPROVED)
         .order('createdAt', { ascending: false });
 
       if (error) {
@@ -62,7 +61,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
   );
 
   const handleCreateProperty = () => {
-    navigation.getParent()?.navigate('Dashboard');
+    navigation.navigate('CreateProperty');
   };
 
   if (loading) return <AnimatedSplash />;
@@ -78,14 +77,14 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
         />
       </View>
       <View style={styles.content}>
-      <Text style={styles.title}>Mis Propiedades Publicadas</Text>
+      <Text style={styles.title}>Mis Propiedades</Text>
       <Text style={styles.subtitle}>Hola, Gestor de Propiedades</Text>
 
       {homes.length === 0 ? (
         <View style={styles.emptyCard}>
           <Feather name="home" size={34} color="#94a3b8" />
-          <Text style={styles.emptyTitle}>Aún no tienes propiedades publicadas</Text>
-          <Text style={styles.emptyText}>Cuando publiques una propiedad, aparecerá aquí.</Text>
+          <Text style={styles.emptyTitle}>Aún no tienes propiedades creadas</Text>
+          <Text style={styles.emptyText}>Cuando crees o publiques una propiedad, aparecerá aquí.</Text>
           <TouchableOpacity style={styles.createButton} onPress={handleCreateProperty}>
             <Feather name="plus" size={16} color="#ffffff" />
             <Text style={styles.createButtonText}>Crear propiedad</Text>
@@ -99,7 +98,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
             <TouchableOpacity
               key={home.id}
               style={styles.card}
-              onPress={() => navigation.navigate('HomeDetail', { homeId: home.id })}
+              onPress={() => navigation.navigate('CreateProperty', { homeId: home.id })}
             >
               {imageUrl ? (
                 <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />

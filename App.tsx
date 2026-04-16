@@ -116,6 +116,7 @@ function HostPropertiesStack() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="HostPropertiesList" component={HostPropertiesScreen} />
+      <Stack.Screen name="CreateProperty" component={CreatePropertyScreen} />
       <Stack.Screen name="HomeDetail" component={HomeDetailScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
@@ -287,6 +288,11 @@ function HostTabs() {
             <Feather name="bar-chart-2" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate('Dashboard', { screen: 'HostDashboard' });
+          },
+        })}
       />
       <Tab.Screen
         name="Propiedades"
@@ -297,6 +303,11 @@ function HostTabs() {
             <Feather name="grid" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            navigation.navigate('Propiedades', { screen: 'HostPropertiesList' });
+          },
+        })}
       />
       <Tab.Screen
         name="Retiros"

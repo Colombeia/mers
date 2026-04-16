@@ -49,7 +49,22 @@ export interface User {
   lastName: string;
   profileImage?: string | null;
   phoneNumber?: string | null;
+  document1Image?: string | null;
+  document2Image?: string | null;
+  verificationStatus?: string | null;
   role: UserRole;
+}
+
+export interface UserDocument {
+  id: string;
+  userId: string;
+  document1Image?: string | null;
+  document2Image?: string | null;
+  selfieImage?: string | null;
+  verificationStatus?: string | null;
+  moderationReason?: string | null;
+  createdAt?: DateString | null;
+  updatedAt?: DateString | null;
 }
 
 export interface Banner {

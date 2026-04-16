@@ -18,6 +18,10 @@ import {
 import OsmLeafletMap from './OsmLeafletMap';
 import {
   findVenezuelaStateByName,
+  getMunicipalityLabelForState,
+  getMunicipalityValueForState,
+  getStateCodeByName,
+  getStateNameByCode,
   VENEZUELA_COUNTRY_NAME,
   VENEZUELA_STATES,
 } from '../constants/venezuelaLocations';
@@ -69,6 +73,13 @@ function normalizeText(value: unknown) {
   } catch {
     return text;
   }
+}
+
+function normalizePhoneNumber(value: string) {
+  const trimmed = String(value || '').trim();
+  const hasLeadingPlus = trimmed.startsWith('+');
+  const digitsOnly = trimmed.replace(/\D/g, '');
+  return `${hasLeadingPlus ? '+' : ''}${digitsOnly}`.slice(0, 14);
 }
 
 function isVerifiedHostStatus(verificationStatus?: string | null) {
@@ -162,7 +173,8 @@ function NavButtons({ onBack, onNext, nextLabel = 'Siguiente', nextDisabled = fa
   );
 }
 
-export default function PropertyCreationFlow() {
+export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeId?: string | null; onSaved?: () => void }) {
+  const isEditing = !!homeId;
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -173,7 +185,7 @@ export default function PropertyCreationFlow() {
   const [propertyData, setPropertyData] = useState({
     title: '', description: '', price: '',
     guests: 0, bedrooms: 0, bathrooms: 0, beds: 0,
-    address: '', city: '', state: '', checkInTime: '', country: '', lat: '', lng: '', photo: '',
+    address: '', city: '', state: '', checkInTime: '', contactNumber: '', country: '', lat: '', lng: '', photo: '',
   });
   const [error, setError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -273,6 +285,90 @@ export default function PropertyCreationFlow() {
         nextAmenityCategories = DEFAULT_CREATE_AMENITY_CATEGORIES;
       }
 
+      try {
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData?.user?.id) {
+          const { data: userProfile } = await supabase
+            .from('User')
+            .select('phoneNumber')
+            .eq('id', authData.user.id)
+            .maybeSingle();
+
+          if (userProfile?.phoneNumber) {
+            setPropertyData((prev) => ({
+              ...prev,
+              contactNumber: normalizePhoneNumber(String(userProfile.phoneNumber || prev.contactNumber || '')),
+            }));
+          }
+        }
+      } catch (profileError) {
+        console.warn('No se pudo precargar phoneNumber del usuario para la propiedad.', profileError);
+      }
+
+      if (homeId) {
+        try {
+          const { data: existingHome, error: existingHomeError } = await supabase
+            .from('Home')
+            .select('*')
+            .eq('id', homeId)
+            .maybeSingle();
+
+          if (existingHomeError) {
+            console.warn('No se pudo cargar la propiedad a editar.', existingHomeError);
+          } else if (existingHome) {
+            const rawStateCode = String((existingHome as any).country || '').trim();
+            const rawStateName = String((existingHome as any).state || '').trim();
+            const stateDisplay = rawStateName || getStateNameByCode(rawStateCode) || rawStateCode;
+            const municipalityDisplay = getMunicipalityLabelForState(
+              stateDisplay || rawStateCode,
+              String((existingHome as any).municipality || (existingHome as any).city || '').trim()
+            );
+            const propertyTypeValue = Array.isArray((existingHome as any).propertyTypeId)
+              ? Number((existingHome as any).propertyTypeId[0])
+              : Number((existingHome as any).propertyTypeId);
+
+            setPropertyData((prev) => ({
+              ...prev,
+              title: String((existingHome as any).title || ''),
+              description: String((existingHome as any).description || ''),
+              price: String((existingHome as any).price ?? ''),
+              guests: Number((existingHome as any).guests || 0),
+              bedrooms: Number((existingHome as any).bedrooms || 0),
+              bathrooms: Number((existingHome as any).bathrooms || 0),
+              beds: Number((existingHome as any).beds || (existingHome as any).bedrooms || 0),
+              address: String((existingHome as any).exactAddress || (existingHome as any).address || (existingHome as any).location || ''),
+              city: municipalityDisplay,
+              state: stateDisplay,
+              checkInTime: String((existingHome as any).checkInTime || (existingHome as any).checkinTime || ''),
+              contactNumber: normalizePhoneNumber(String((existingHome as any).contactNumber || prev.contactNumber || '')),
+              country: rawStateCode || prev.country,
+              lat: String((existingHome as any).latitude ?? (existingHome as any).lat ?? ''),
+              lng: String((existingHome as any).longitude ?? (existingHome as any).lng ?? ''),
+              photo: String((existingHome as any).photo || ''),
+            }));
+
+            if (Number.isFinite(propertyTypeValue) && propertyTypeValue > 0) {
+              setSelectedCategory(propertyTypeValue);
+            }
+
+            const { data: amenityRows, error: amenityRowsError } = await supabase
+              .from('HomeAmenity')
+              .select('amenityId')
+              .eq('homeId', homeId);
+
+            if (!amenityRowsError && amenityRows) {
+              setSelectedAmenities(
+                amenityRows
+                  .map((row: any) => String(row?.amenityId || '').trim())
+                  .filter(Boolean)
+              );
+            }
+          }
+        } catch (editLoadError) {
+          console.warn('No se pudieron precargar los datos de edición.', editLoadError);
+        }
+      }
+
       setCategories(nextCategories);
       setAmenityCategories(nextAmenityCategories);
       setError(nextError);
@@ -293,7 +389,7 @@ export default function PropertyCreationFlow() {
       ...prev,
       state: state.name,
       city: state.cities.includes(prev.city) ? prev.city : '',
-      country: state.name,
+      country: state.code,
       lat: prev.lat || String(state.latitude),
       lng: prev.lng || String(state.longitude),
     }));
@@ -339,6 +435,7 @@ export default function PropertyCreationFlow() {
       if (!propertyData.state.trim()) return 'Selecciona un estado.';
       if (!propertyData.city.trim()) return 'Selecciona un municipio.';
       if (!propertyData.checkInTime.trim()) return 'La hora de ingreso es obligatoria.';
+      if (!propertyData.contactNumber.trim()) return 'Ingresa un número de contacto.';
       if (!propertyData.photo) return 'Debes subir al menos una imagen de la propiedad.';
 
       const lat = Number(propertyData.lat);
@@ -517,12 +614,17 @@ export default function PropertyCreationFlow() {
       }
 
       const normalizedState = propertyData.state.trim();
+      const normalizedStateCode = String(propertyData.country || getStateCodeByName(normalizedState)).trim();
       const normalizedMunicipality = propertyData.city.trim();
+      const normalizedMunicipalityValue = getMunicipalityValueForState(normalizedState, normalizedMunicipality);
       const normalizedAddress = propertyData.address.trim();
       const normalizedCheckInTime = propertyData.checkInTime.trim();
+      const normalizedContactNumber = normalizePhoneNumber(propertyData.contactNumber);
+
+      const targetHomeId = homeId || generateId();
 
       const baseHomePayload = {
-        id: generateId(),
+        id: targetHomeId,
         title: propertyData.title.trim() || null,
         description: propertyData.description.trim() || null,
         photo: propertyData.photo || null,
@@ -531,9 +633,10 @@ export default function PropertyCreationFlow() {
         bedrooms: propertyData.bedrooms > 0 ? String(propertyData.bedrooms) : '0',
         bathrooms: propertyData.bathrooms > 0 ? String(propertyData.bathrooms) : '0',
         exactAddress: normalizedAddress || null,
-        municipality: normalizedMunicipality || null,
+        municipality: normalizedMunicipalityValue || null,
         checkInTime: normalizedCheckInTime || null,
-        country: normalizedState || null,
+        contactNumber: normalizedContactNumber || null,
+        country: normalizedStateCode || null,
         propertyTypeId: selectedCategory,
         categoryName: selectedType?.name ?? null,
         userId: user.id,
@@ -544,7 +647,7 @@ export default function PropertyCreationFlow() {
         publishStatus: nextPublishStatus,
       };
 
-      const insertHome = async (coordsMode: 'modern' | 'legacy', categoryMode: 'scalar' | 'array') => {
+      const persistHome = async (coordsMode: 'modern' | 'legacy', categoryMode: 'scalar' | 'array') => {
         const categoryValue = selectedType?.name ?? null;
         const payloadWithCategory = {
           ...baseHomePayload,
@@ -558,30 +661,29 @@ export default function PropertyCreationFlow() {
           ? { ...payloadWithCategory, latitude: latitudeValue, longitude: longitudeValue }
           : { ...payloadWithCategory, lat: latitudeValue, lng: longitudeValue };
 
-        return supabase
-          .from('Home')
-          .insert([payloadWithCoords])
-          .select()
-          .single();
+        const query = supabase.from('Home');
+        return isEditing
+          ? query.update(payloadWithCoords).eq('id', targetHomeId).select().single()
+          : query.insert([payloadWithCoords]).select().single();
       };
 
-      let { data: property, error: propError } = await insertHome('modern', 'scalar');
+      let { data: property, error: propError } = await persistHome('modern', 'scalar');
 
       // Compatibilidad con entornos donde categoryName/propertyTypeId son arrays.
       if (propError?.message?.toLowerCase().includes('malformed array literal')) {
-        const retryArrayResult = await insertHome('modern', 'array');
+        const retryArrayResult = await persistHome('modern', 'array');
         property = retryArrayResult.data;
         propError = retryArrayResult.error;
       }
 
       // Compatibilidad con esquemas legacy que aun usan lat/lng.
       if (propError?.message?.includes("Could not find the 'latitude' column") || propError?.message?.includes("Could not find the 'longitude' column")) {
-        const legacyScalarResult = await insertHome('legacy', 'scalar');
+        const legacyScalarResult = await persistHome('legacy', 'scalar');
         property = legacyScalarResult.data;
         propError = legacyScalarResult.error;
 
         if (propError?.message?.toLowerCase().includes('malformed array literal')) {
-          const legacyArrayResult = await insertHome('legacy', 'array');
+          const legacyArrayResult = await persistHome('legacy', 'array');
           property = legacyArrayResult.data;
           propError = legacyArrayResult.error;
         }
@@ -592,13 +694,14 @@ export default function PropertyCreationFlow() {
       // Compatibilidad: algunos entornos legacy leen city/state/address/location y variantes de check-in.
       // Se actualiza columna por columna para no romper todo si alguna no existe en ese schema.
       const legacyLocationEntries: Array<[string, any]> = [
-        ['municipality', normalizedMunicipality || null],
-        ['country', normalizedState || null],
+        ['municipality', normalizedMunicipalityValue || null],
+        ['country', normalizedStateCode || null],
         ['city', normalizedMunicipality || null],
         ['state', normalizedState || null],
         ['address', normalizedAddress || null],
         ['exactAddress', normalizedAddress || null],
         ['location', normalizedAddress || null],
+        ['contactNumber', normalizedContactNumber || null],
         ['checkInTime', normalizedCheckInTime || null],
         ['checkinTime', normalizedCheckInTime || null],
       ];
@@ -623,6 +726,19 @@ export default function PropertyCreationFlow() {
         }
       }
 
+      const { error: deleteAmenitiesError } = await supabase
+        .from('HomeAmenity')
+        .delete()
+        .eq('homeId', property.id);
+
+      if (deleteAmenitiesError) {
+        const deleteMessage = String(deleteAmenitiesError.message || '').toLowerCase();
+        const isMissingRelation = deleteMessage.includes('does not exist') || deleteMessage.includes('could not find the');
+        if (!isMissingRelation) {
+          throw deleteAmenitiesError;
+        }
+      }
+
       if (selectedAmenities.length > 0) {
         const rows = selectedAmenities.map(amenityId => ({
           id: generateId(),
@@ -634,11 +750,23 @@ export default function PropertyCreationFlow() {
         if (amError) throw amError;
       }
       setSubmitting(false);
+
+      if (isEditing) {
+        Alert.alert('Zerkka', '¡Propiedad actualizada correctamente!', [
+          {
+            text: 'OK',
+            onPress: () => onSaved?.(),
+          },
+        ]);
+        return;
+      }
+
       setStep(1);
-      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', checkInTime: '', country: '', lat: '', lng: '', photo: '' });
+      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', checkInTime: '', contactNumber: '', country: '', lat: '', lng: '', photo: '' });
       setSelectedCategory(null);
       setSelectedAmenities([]);
-      alert(
+      Alert.alert(
+        'Zerkka',
         nextPublishStatus === PublishStatus.APPROVED
           ? '¡Propiedad publicada y aprobada correctamente!'
           : '¡Propiedad publicada correctamente! Quedo en revision.'
@@ -827,6 +955,15 @@ export default function PropertyCreationFlow() {
               </Text>
               <Feather name="clock" size={16} color="#64748b" />
             </TouchableOpacity>
+            <Text style={s.inputLabel}>Número de contacto</Text>
+            <TextInput
+              placeholder="Ej: +584121234567"
+              placeholderTextColor="#94a3b8"
+              value={propertyData.contactNumber}
+              onChangeText={t => set('contactNumber', normalizePhoneNumber(t))}
+              keyboardType="phone-pad"
+              style={s.input}
+            />
             <View style={s.rowInputs}>
               <View style={{ flex: 1, marginRight: 8 }}>
                 <Text style={s.inputLabel}>Estado</Text>
@@ -957,7 +1094,7 @@ export default function PropertyCreationFlow() {
         <NavButtons
           onBack={step > 1 ? () => setStep(step - 1) : undefined}
           onNext={step < TOTAL_STEPS ? handleNextStep : handlePublish}
-          nextLabel={step === TOTAL_STEPS ? 'Publicar propiedad' : 'Siguiente'}
+          nextLabel={step === TOTAL_STEPS ? (isEditing ? 'Guardar cambios' : 'Publicar propiedad') : 'Siguiente'}
           nextDisabled={step === 1 && !selectedCategory}
           loading={submitting}
         />
