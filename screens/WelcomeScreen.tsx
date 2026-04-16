@@ -30,7 +30,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
       {/* Banner Image */}
       <View style={styles.bannerContainer}>
         <ImageBackground
-          source={require('../assets/avila.webp')}
+          source={require('../assets/avila-home.webp')}
           style={styles.bannerImage}
           resizeMode="cover"
         >
