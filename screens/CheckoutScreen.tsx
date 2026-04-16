@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { appFetch, getPublicImageUrl, supabase } from '../lib/supabase';
 import ReceiverPaymentStep from '../components/ReceiverPaymentStep';
 import { Home, PaymentMethod, PaymentStatus, Reservation, ReservationStatus } from '../types';
 import { VENEZUELAN_BANKS, getBankName } from '../constants/banks';
@@ -43,6 +43,95 @@ const MERCHANT_PHONE = '04220071320';
 const MERCHANT_BANK = '0169 - R4 BANCO MICROFINANCIERO C.A.';
 const MERCHANT_CEDULA = '507382060';
 const TIMER_SECONDS = 5 * 60;
+
+const getApiBaseUrl = () => {
+  try {
+    const extra = require('../app.json')?.expo?.extra || {};
+    const rawUrl =
+      process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+      process.env.EXPO_PUBLIC_API_URL?.trim() ||
+      extra.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+      extra.EXPO_PUBLIC_API_URL?.trim() ||
+      '';
+
+    return rawUrl.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+};
+
+const parseBcvRateValue = (value: unknown): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+
+  const rawText = String(value ?? '').trim();
+  if (!rawText) return 0;
+
+  const compact = rawText.replace(/\s+/g, '');
+  const hasComma = compact.includes(',');
+  const hasDot = compact.includes('.');
+
+  let normalized = compact;
+  if (hasComma && hasDot) {
+    normalized = compact.lastIndexOf(',') > compact.lastIndexOf('.')
+      ? compact.replace(/\./g, '').replace(',', '.')
+      : compact.replace(/,/g, '');
+  } else if (hasComma) {
+    normalized = compact.replace(',', '.');
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const fetchCurrentBcvRate = async (): Promise<{ bcvRate: number; bcvRateDate?: string | null }> => {
+  const apiBaseUrl = getApiBaseUrl();
+
+  if (apiBaseUrl) {
+    try {
+      const response = await appFetch(`${apiBaseUrl}/api/admin/settings/bcv-rate`, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+        },
+      });
+
+      const rawText = await response.text();
+      const payload = rawText ? JSON.parse(rawText) : null;
+      const apiRate = parseBcvRateValue((payload as any)?.bcvRate);
+
+      if (response.ok && apiRate > 0) {
+        return {
+          bcvRate: apiRate,
+          bcvRateDate: (payload as any)?.bcvRateDate || null,
+        };
+      }
+    } catch (error) {
+      console.warn('No se pudo leer la tasa BCV desde el backend web. Se intentará con Supabase.', error);
+    }
+  }
+
+  const { data: platformConfig, error: platformError } = await supabase
+    .from('PlatformConfig')
+    .select('bcvRate,bcvRateDate')
+    .limit(1)
+    .maybeSingle();
+
+  if (platformError) {
+    throw new Error('No se pudo obtener la tasa BCV del día para Pago Móvil.');
+  }
+
+  const supabaseRate = parseBcvRateValue((platformConfig as any)?.bcvRate);
+  if (!Number.isFinite(supabaseRate) || supabaseRate <= 0) {
+    throw new Error('No hay tasa BCV válida configurada para procesar este pago.');
+  }
+
+  return {
+    bcvRate: supabaseRate,
+    bcvRateDate: (platformConfig as any)?.bcvRateDate || null,
+  };
+};
 
 const generateId = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
@@ -267,20 +356,7 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         return;
       }
 
-      const { data: platformConfig, error: platformError } = await supabase
-        .from('PlatformConfig')
-        .select('bcvRate')
-        .limit(1)
-        .maybeSingle();
-
-      if (platformError) {
-        throw new Error('No se pudo obtener la tasa BCV del día para Pago Móvil.');
-      }
-
-      const bcvRate = Number((platformConfig as any)?.bcvRate ?? 0);
-      if (!Number.isFinite(bcvRate) || bcvRate <= 0) {
-        throw new Error('No hay tasa BCV válida configurada para procesar este pago.');
-      }
+      const { bcvRate, bcvRateDate } = await fetchCurrentBcvRate();
 
       const totalBs = Number((totalAmount * bcvRate).toFixed(2));
       const subtotalBs = Number((subtotal * bcvRate).toFixed(2));
@@ -330,6 +406,7 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
           serviceFeeUsd: 0,
           serviceFeeBs: 0,
           bcvRateUsed: Number(bcvRate.toFixed(8)),
+          bcvRateDateUsed: bcvRateDate || null,
           paymentDate: new Date().toISOString(),
         },
       };
