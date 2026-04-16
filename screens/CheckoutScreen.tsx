@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import ReceiverPaymentStep from '../components/ReceiverPaymentStep';
 import { Home, PaymentMethod, PaymentStatus, Reservation, ReservationStatus } from '../types';
 import { VENEZUELAN_BANKS, getBankName } from '../constants/banks';
 
@@ -30,6 +31,18 @@ interface PaymentFormState {
   cedula: string;
   referenceNumber: string;
 }
+
+interface PaymentSessionState {
+  reservationId: string;
+  paymentId: string;
+  totalBs: number;
+  bcvRate: number;
+}
+
+const MERCHANT_PHONE = '04220071320';
+const MERCHANT_BANK = '0169 - R4 BANCO MICROFINANCIERO C.A.';
+const MERCHANT_CEDULA = '507382060';
+const TIMER_SECONDS = 5 * 60;
 
 const generateId = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
@@ -102,6 +115,12 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
     cedula: '',
     referenceNumber: '',
   });
+  const [acceptedConditions, setAcceptedConditions] = useState(false);
+  const [paymentSession, setPaymentSession] = useState<PaymentSessionState | null>(null);
+  const [timeLeft, setTimeLeft] = useState(TIMER_SECONDS);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [liveReservationStatus, setLiveReservationStatus] = useState<ReservationStatus | null>(null);
+  const [livePaymentStatus, setLivePaymentStatus] = useState<PaymentStatus | null>(null);
 
   // Si no viene commissionPercent, leerlo de Supabase
   // La comisión no se muestra ni se calcula en el proceso de pago del guest
@@ -119,24 +138,34 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
+  const normalizePhone = (value: string) => {
+    const hasLeadingPlus = value.startsWith('+');
+    const digitsOnly = value.replace(/\D/g, '');
+    return `${hasLeadingPlus ? '+' : ''}${digitsOnly}`.slice(0, 14);
+  };
+
+  const normalizePhoneForBank = (value: string) => {
+    let digits = value.replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('58')) {
+      digits = digits.slice(2);
+    }
+    if (digits.length === 11 && digits.startsWith('0')) {
+      digits = digits.slice(1);
+    }
+    return digits;
+  };
+
+  const normalizeCedula = (value: string) => value.replace(/\D/g, '').slice(0, 12);
+
   const validatePaymentData = () => {
-    if (paymentMethod === PaymentMethod.PAGO_MOVIL) {
-      if (!form.emisorBank.trim()) return 'Selecciona o escribe el banco emisor';
-      if (!form.phoneNumber.trim()) return 'Ingresa el teléfono';
-      if (!form.referenceNumber.trim()) return 'Ingresa el número de referencia';
+    if (!acceptedConditions) return 'Debes aceptar las condiciones para continuar.';
+    if (!form.emisorBank.trim()) return 'Selecciona tu banco emisor.';
+    if (!/^\+?\d{7,14}$/.test(form.phoneNumber.trim())) {
+      return 'Ingresa un teléfono válido para Pago Móvil.';
     }
-
-    if (paymentMethod === PaymentMethod.TRANSFERENCIA_BANCARIA) {
-      if (!form.emisorBank.trim()) return 'Selecciona tu banco emisor';
-      if (!form.phoneNumber.trim()) return 'Ingresa tu teléfono';
-      if (!form.referenceNumber.trim()) return 'Ingresa el número de referencia';
+    if (!/^\d{5,12}$/.test(form.cedula.trim())) {
+      return 'Ingresa una cédula o RIF válido.';
     }
-
-
-    if (paymentMethod === PaymentMethod.ZELLE || paymentMethod === PaymentMethod.TARJETA_INTERNACIONAL) {
-      if (!form.referenceNumber.trim()) return 'Ingresa una referencia de pago';
-    }
-
     return null;
   };
 
@@ -149,12 +178,52 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
       const currentEnd = new Date(reservation.endDate).getTime();
 
       const overlapByStart = currentStart <= selectedStart && currentEnd >= selectedStart;
-      const overlapByEnd = currentStart <= selectedEnd && currentEnd >= selectedEnd;
+      const overlapByEnd = currentStart < selectedEnd && currentEnd >= selectedEnd;
       const overlapContained = currentStart >= selectedStart && currentEnd <= selectedEnd;
 
       return overlapByStart || overlapByEnd || overlapContained;
     });
   };
+
+  const checkReservationStatus = async (reservationId: string) => {
+    try {
+      setCheckingStatus(true);
+      const [reservationResult, paymentResult] = await Promise.all([
+        supabase.from('Reservation').select('status').eq('id', reservationId).maybeSingle(),
+        supabase.from('Payment').select('status').eq('reservationId', reservationId).maybeSingle(),
+      ]);
+
+      if (reservationResult.error) throw reservationResult.error;
+      if (paymentResult.error) throw paymentResult.error;
+
+      setLiveReservationStatus(((reservationResult.data as any)?.status || null) as ReservationStatus | null);
+      setLivePaymentStatus(((paymentResult.data as any)?.status || null) as PaymentStatus | null);
+    } catch (error) {
+      console.warn('No se pudo actualizar el estado del pago móvil:', error);
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!paymentSession?.reservationId) return;
+
+    setTimeLeft(TIMER_SECONDS);
+    checkReservationStatus(paymentSession.reservationId);
+
+    const countdownTimer = setInterval(() => {
+      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+
+    const statusTimer = setInterval(() => {
+      checkReservationStatus(paymentSession.reservationId);
+    }, 6000);
+
+    return () => {
+      clearInterval(countdownTimer);
+      clearInterval(statusTimer);
+    };
+  }, [paymentSession?.reservationId]);
 
   const onConfirmAndPay = async () => {
     try {
@@ -198,6 +267,23 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         return;
       }
 
+      const { data: platformConfig, error: platformError } = await supabase
+        .from('PlatformConfig')
+        .select('bcvRate')
+        .limit(1)
+        .maybeSingle();
+
+      if (platformError) {
+        throw new Error('No se pudo obtener la tasa BCV del día para Pago Móvil.');
+      }
+
+      const bcvRate = Number((platformConfig as any)?.bcvRate ?? 0);
+      if (!Number.isFinite(bcvRate) || bcvRate <= 0) {
+        throw new Error('No hay tasa BCV válida configurada para procesar este pago.');
+      }
+
+      const totalBs = Number((totalAmount * bcvRate).toFixed(2));
+      const subtotalBs = Number((subtotal * bcvRate).toFixed(2));
       const reservationId = generateId();
       const paymentId = generateId();
 
@@ -215,22 +301,36 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
       const { error: reservationError } = await supabase.from('Reservation').insert([reservationPayload]);
       if (reservationError) throw reservationError;
 
+      const normalizedSenderPhone = normalizePhoneForBank(form.phoneNumber);
+      const normalizedSenderCedula = normalizeCedula(form.cedula);
+
       const paymentPayload = {
-          serviceFee: 0,
         id: paymentId,
         reservationId,
-        amount: totalAmount,
-        subtotal,
+        amount: totalBs,
+        subtotal: subtotalBs,
+        serviceFee: 0,
         paymentMethod,
         status: PaymentStatus.PENDING,
+        bankName: form.emisorBank || null,
         emisorBank: form.emisorBank || null,
-        phoneNumber: form.phoneNumber || null,
-        referenceNumber: form.referenceNumber || null,
+        phoneNumber: normalizedSenderPhone || null,
+        cedula: normalizedSenderCedula || null,
+        referenceNumber: null,
         paymentDetails: {
           guests,
           nights,
           nightlyPrice: Number(home.price || 0),
           methodLabel: getPaymentLabel(paymentMethod),
+          currency: 'VES',
+          amountUsd: Number(totalAmount.toFixed(2)),
+          amountBs: totalBs,
+          subtotalUsd: Number(subtotal.toFixed(2)),
+          subtotalBs,
+          serviceFeeUsd: 0,
+          serviceFeeBs: 0,
+          bcvRateUsed: Number(bcvRate.toFixed(8)),
+          paymentDate: new Date().toISOString(),
         },
       };
 
@@ -241,20 +341,14 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         throw paymentError;
       }
 
-  Alert.alert(
-    'Reserva Exitosa',
-    'Reserva creada como pendiente. En las próximas horas, una vez confirmado el pago, recibirá un correo electrónico con la información de su reserva.',
-    [
-      {
-        text: 'Ver reservas',
-        onPress: () => navigation.getParent()?.navigate('Reservas'),
-      },
-      {
-        text: 'OK',
-        onPress: () => navigation.popToTop(),
-      },
-    ]
-  );
+      setLiveReservationStatus(ReservationStatus.PENDING);
+      setLivePaymentStatus(PaymentStatus.PENDING);
+      setPaymentSession({
+        reservationId,
+        paymentId,
+        totalBs,
+        bcvRate,
+      });
     } catch (error: any) {
       console.error('Error en checkout:', error);
       Alert.alert('Error', error?.message || 'No se pudo completar el checkout');
@@ -263,9 +357,7 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
     }
   };
 
-  const paymentMethods = [
-    PaymentMethod.PAGO_MOVIL,
-  ];
+  const paymentMethods = [PaymentMethod.PAGO_MOVIL];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -315,182 +407,130 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Cómo quieres pagar</Text>
+          <Text style={styles.sectionTitle}>{paymentSession ? 'Datos del pago' : 'Cómo quieres pagar'}</Text>
 
-          {paymentMethods.map((method) => {
-            const selected = paymentMethod === method;
-            return (
-              <View key={method}>
+          {paymentSession ? (
+            <ReceiverPaymentStep
+              reservationId={paymentSession.reservationId}
+              merchantPhone={MERCHANT_PHONE}
+              merchantBank={MERCHANT_BANK}
+              merchantCedula={MERCHANT_CEDULA}
+              totalBs={paymentSession.totalBs}
+              bcvRate={paymentSession.bcvRate}
+              timeLeft={timeLeft}
+              checkingStatus={checkingStatus}
+              reservationStatus={liveReservationStatus}
+              paymentStatus={livePaymentStatus}
+              onRefreshStatus={() => checkReservationStatus(paymentSession.reservationId)}
+              onViewReservation={() => {
+                const parentNavigation = navigation.getParent?.();
+                if (parentNavigation?.navigate) {
+                  parentNavigation.navigate('Reservas', {
+                    screen: 'ReservationDetail',
+                    params: { reservationId: paymentSession.reservationId },
+                  });
+                  return;
+                }
+
+                navigation.navigate('ReservationDetail', {
+                  reservationId: paymentSession.reservationId,
+                });
+              }}
+              onRetry={() => {
+                setPaymentSession(null);
+                setLiveReservationStatus(null);
+                setLivePaymentStatus(null);
+                setTimeLeft(TIMER_SECONDS);
+              }}
+            />
+          ) : (
+            <>
+              {paymentMethods.map((method) => {
+                const selected = paymentMethod === method;
+                return (
+                  <TouchableOpacity
+                    key={method}
+                    style={[styles.methodItem, selected && styles.methodItemSelected]}
+                    onPress={() => setPaymentMethod(method)}
+                  >
+                    <View style={styles.methodLeft}>
+                      <Feather name={getMethodIcon(method)} size={18} color="#334155" />
+                      <Text style={styles.methodText}>{getPaymentLabel(method)}</Text>
+                    </View>
+                    <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
+                      {selected ? <View style={styles.radioInner} /> : null}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+
+              <View style={styles.paymentFormSection}>
+                <View style={styles.paymentAlertBox}>
+                  <Text style={styles.paymentAlertTitle}>Lee con atención antes de continuar</Text>
+                  <Text style={styles.paymentAlertText}>• Tendrás hasta 5 minutos para realizar el pago cuando se revelen los datos del comercio.</Text>
+                  <Text style={styles.paymentAlertText}>• Debes pagar el monto completo en una sola operación.</Text>
+                  <Text style={styles.paymentAlertText}>• La reserva quedará pendiente hasta que R4 Consulta y R4 Notifica acrediten la transferencia.</Text>
+
+                  <TouchableOpacity
+                    style={styles.checkboxRow}
+                    onPress={() => setAcceptedConditions((prev) => !prev)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.checkboxSquare, acceptedConditions && styles.checkboxSquareActive]}>
+                      {acceptedConditions ? <Feather name="check" size={14} color="#ffffff" /> : null}
+                    </View>
+                    <Text style={styles.checkboxText}>Entiendo y acepto estas condiciones</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.inputLabel}>Tu Cédula o RIF</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="12345678"
+                  keyboardType="number-pad"
+                  value={form.cedula}
+                  onChangeText={(value) => updateField('cedula', normalizeCedula(value))}
+                />
+
+                <Text style={styles.inputLabel}>Tu Banco Emisor</Text>
                 <TouchableOpacity
-                  style={[styles.methodItem, selected && styles.methodItemSelected]}
-                  onPress={() => setPaymentMethod(method)}
+                  style={styles.bankSelector}
+                  onPress={() => {
+                    setBankSearch('');
+                    setShowBankModal(true);
+                  }}
                 >
-                  <View style={styles.methodLeft}>
-                    <Feather name={getMethodIcon(method)} size={18} color="#334155" />
-                    <Text style={styles.methodText}>{getPaymentLabel(method)}</Text>
-                  </View>
-                  <View style={[styles.radioOuter, selected && styles.radioOuterSelected]}>
-                    {selected ? <View style={styles.radioInner} /> : null}
-                  </View>
+                  <Text style={styles.bankSelectorText}>{getBankName(form.emisorBank)}</Text>
+                  <Feather name="chevron-down" size={20} color="#64748b" />
                 </TouchableOpacity>
 
-                {selected && method === PaymentMethod.PAGO_MOVIL && (
-                  <View style={styles.paymentFormSection}>
-                    <View style={styles.paymentInfoBox}>
-                      <Text style={styles.paymentInfoSubtitle}>Información del receptor</Text>
-                      <Text style={styles.paymentInfoText}>Banco: 0102 - Banco de Venezuela</Text>
-                      <Text style={styles.paymentInfoText}>Teléfono: 0414-1234567</Text>
-                      <Text style={styles.paymentInfoText}>Cédula: V-12345678</Text>
-                    </View>
+                <Text style={styles.inputLabel}>Tu Teléfono</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="+584141234567"
+                  keyboardType="phone-pad"
+                  value={form.phoneNumber}
+                  onChangeText={(value) => updateField('phoneNumber', normalizePhone(value))}
+                />
 
-                    <Text style={styles.inputLabel}>Tu Banco Emisor</Text>
-                    <TouchableOpacity
-                      style={styles.bankSelector}
-                      onPress={() => {
-                        setBankSearch('');
-                        setShowBankModal(true);
-                      }}
-                    >
-                      <Text style={styles.bankSelectorText}>{getBankName(form.emisorBank)}</Text>
-                      <Feather name="chevron-down" size={20} color="#64748b" />
-                    </TouchableOpacity>
-
-                    <Text style={styles.inputLabel}>Tu Teléfono</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="0414-0000000"
-                      keyboardType="phone-pad"
-                      value={form.phoneNumber}
-                      onChangeText={(value) => updateField('phoneNumber', value)}
-                    />
-
-                    <Text style={styles.inputLabel}>Número de referencia</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="123456"
-                      value={form.referenceNumber}
-                      onChangeText={(value) => updateField('referenceNumber', value)}
-                    />
-                  </View>
-                )}
-
-                {selected && method === PaymentMethod.TRANSFERENCIA_BANCARIA && (
-                  <View style={styles.paymentFormSection}>
-                    <View style={styles.paymentInfoBox}>
-                      <Text style={styles.paymentInfoSubtitle}>Datos de la cuenta receptora</Text>
-                      <Text style={styles.paymentInfoText}>Banco: 0102 - Banco de Venezuela</Text>
-                      <Text style={styles.paymentInfoText}>Cuenta: 0102-0000-0000-0000-0000</Text>
-                      <Text style={styles.paymentInfoText}>Beneficiario: Nombre Completo</Text>
-                      <Text style={styles.paymentInfoText}>Cédula: V-12345678</Text>
-                    </View>
-
-                    <Text style={styles.inputLabel}>Tu Banco Emisor</Text>
-                    <TouchableOpacity
-                      style={styles.bankSelector}
-                      onPress={() => {
-                        setBankSearch('');
-                        setShowBankModal(true);
-                      }}
-                    >
-                      <Text style={styles.bankSelectorText}>{getBankName(form.emisorBank)}</Text>
-                      <Feather name="chevron-down" size={20} color="#64748b" />
-                    </TouchableOpacity>
-
-                    <Text style={styles.inputLabel}>Tu Teléfono</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="0414-0000000"
-                      keyboardType="phone-pad"
-                      value={form.phoneNumber}
-                      onChangeText={(value) => updateField('phoneNumber', value)}
-                    />
-
-                    <Text style={styles.inputLabel}>Número de referencia</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="123456"
-                      value={form.referenceNumber}
-                      onChangeText={(value) => updateField('referenceNumber', value)}
-                    />
-                  </View>
-                )}
-
-                {selected && method === PaymentMethod.ZILLI && (
-                  <View style={styles.paymentFormSection}>
-                    <View style={styles.paymentInfoBox}>
-                      <Text style={styles.paymentInfoSubtitle}>Información del receptor</Text>
-                      <Text style={styles.paymentInfoText}>Usuario Zilli: @usuario</Text>
-                      <Text style={styles.paymentInfoText}>Email: receptor@email.com</Text>
-                    </View>
-
-                    <Text style={styles.inputLabel}>Tu usuario de Zilli</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="@tuusuario"
-                      value={form.zilliUsername}
-                      onChangeText={(value) => updateField('zilliUsername', value)}
-                    />
-
-                    <Text style={styles.inputLabel}>Número de referencia</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Referencia de transacción"
-                      value={form.referenceNumber}
-                      onChangeText={(value) => updateField('referenceNumber', value)}
-                    />
-                  </View>
-                )}
-
-                {selected && method === PaymentMethod.ZELLE && (
-                  <View style={styles.paymentFormSection}>
-                    <View style={styles.paymentInfoBox}>
-                      <Text style={styles.paymentInfoSubtitle}>Información del receptor</Text>
-                      <Text style={styles.paymentInfoText}>Usuario Zelle: @zelle.usuario</Text>
-                      <Text style={styles.paymentInfoText}>Email: zelle@email.com</Text>
-                    </View>
-
-                    <Text style={styles.inputLabel}>Número de referencia</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Referencia de transacción"
-                      value={form.referenceNumber}
-                      onChangeText={(value) => updateField('referenceNumber', value)}
-                    />
-                  </View>
-                )}
-
-                {selected && method === PaymentMethod.TARJETA_INTERNACIONAL && (
-                  <View style={styles.paymentFormSection}>
-                    <View style={styles.paymentInfoBox}>
-                      <Text style={styles.paymentInfoSubtitle}>Información del receptor</Text>
-                      <Text style={styles.paymentInfoText}>Procesador: Stripe</Text>
-                      <Text style={styles.paymentInfoText}>Moneda: EUR</Text>
-                    </View>
-
-                    <Text style={styles.inputLabel}>Número de referencia</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Referencia de transacción"
-                      value={form.referenceNumber}
-                      onChangeText={(value) => updateField('referenceNumber', value)}
-                    />
-                  </View>
-                )}
+                <Text style={styles.helperNotice}>
+                  Al pulsar el botón se crea la reserva pendiente y luego se muestran los datos exactos del comercio para completar el Pago Móvil.
+                </Text>
               </View>
-            );
-          })}
 
-          <TouchableOpacity
-            style={[styles.confirmButton, submitting && styles.confirmButtonDisabled]}
-            onPress={onConfirmAndPay}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <Text style={styles.confirmButtonText}>Confirmar y pagar</Text>
-            )}
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmButton, submitting && styles.confirmButtonDisabled]}
+                onPress={onConfirmAndPay}
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.confirmButtonText}>Ver datos y pagar</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </ScrollView>
       <Modal
@@ -787,6 +827,62 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#64748b',
     marginTop: 2,
+  },
+  paymentAlertBox: {
+    borderWidth: 2,
+    borderColor: '#fca5a5',
+    backgroundColor: '#fff1f2',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+  },
+  paymentAlertTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#b91c1c',
+    marginBottom: 8,
+  },
+  paymentAlertText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#7f1d1d',
+    marginBottom: 4,
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  checkboxSquare: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#ef4444',
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxSquareActive: {
+    backgroundColor: '#dc2626',
+  },
+  checkboxText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#7f1d1d',
+  },
+  helperNotice: {
+    marginTop: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#92400e',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    borderRadius: 10,
+    padding: 10,
   },
   confirmButton: {
     marginTop: 18,

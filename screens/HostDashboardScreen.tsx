@@ -4,7 +4,7 @@ import { AnimatedSplash } from '../components';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
-import { User, Home, Reservation, PublishStatus } from '../types';
+import { User, Home, Reservation } from '../types';
 
 interface HostDashboardScreenProps {
   navigation: any;
@@ -39,12 +39,11 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
           setUser(userProfile);
         }
 
-        // Cargar propiedades del anfitrión (solo APPROVED)
+        // Cargar todas las propiedades del anfitrión, incluidas pendientes o recien actualizadas.
         const { data: homesData, error: homesError } = await supabase
           .from('Home')
           .select('*')
           .eq('userId', userData.user.id)
-          .eq('publishStatus', PublishStatus.APPROVED)
           .order('createdAt', { ascending: false });
 
         if (homesError) {
@@ -115,7 +114,7 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Mis Propiedades</Text>
           <Text style={styles.cardValue}>{homes.length}</Text>
-          <Text style={styles.cardLabel}>Anuncios activos</Text>
+          <Text style={styles.cardLabel}>Total creadas</Text>
         </View>
 
         <View style={styles.card}>

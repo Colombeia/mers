@@ -259,7 +259,7 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
       ) {
         Alert.alert(
           'Permisos de almacenamiento',
-          'El bucket images no permite cargar documentos en verification-docs con las políticas actuales.'
+          'Aplica el script fix-storage-images-profile-rls.sql en Supabase para habilitar verification-docs y vuelve a intentar.'
         );
       } else {
         Alert.alert('Error', rawMessage || 'No se pudo cargar el documento.');

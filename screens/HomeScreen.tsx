@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { BannerCarousel } from '../components/BannerCarousel';
@@ -542,7 +543,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     supabase
       .from('Home')
       .select('*')
-      .eq('publishStatus', PublishStatus.APPROVED)
+      .in('publishStatus', [PublishStatus.APPROVED])
       .eq('addedCategory', true)
       .eq('addedLocation', true)
       .eq('addedDescription', true)
@@ -748,12 +749,20 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   useEffect(() => {
     if (!resetHomeToken) return;
     resetHomeToMain();
+    loadHomes(null);
   }, [resetHomeToken]);
 
   useEffect(() => {
     if (!openSearchToken) return;
     openSearchModalFromCurrentFilters();
   }, [openSearchToken]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCurrentUser();
+      loadHomes(selectedCategory);
+    }, [selectedCategory])
+  );
 
   const canOpenDetail = true;
 
