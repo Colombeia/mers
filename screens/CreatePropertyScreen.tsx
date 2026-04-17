@@ -3,7 +3,7 @@ import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PropertyCreationFlow from '../components/PropertyCreationFlow';
 
-export default function CreatePropertyScreen({ navigation, route }) {
+export default function CreatePropertyScreen({ navigation, route }: any) {
   const homeId = route?.params?.homeId ?? null;
   const isEditing = !!homeId;
 

@@ -385,6 +385,22 @@ export default function HostWithdrawalsScreen({ navigation }: Props) {
   const filteredWithdrawals: WithdrawalRequest[] =
     data?.withdrawals.filter((w) => matchesFilter(w.status, activeFilter)) ?? [];
 
+  const hasFundsToWithdraw = Boolean(
+    data && (
+      (data.wallets.VES?.availableToWithdraw ?? 0) > 0 ||
+      (data.wallets.USD?.availableToWithdraw ?? 0) > 0
+    )
+  );
+
+  const handleOpenWithdrawalModal = () => {
+    if (!hasFundsToWithdraw) {
+      Alert.alert('Sin fondos pendientes', 'No tienes fondos pendientes para retirar en este momento.');
+      return;
+    }
+
+    setShowModal(true);
+  };
+
   const handleModalSuccess = () => {
     setShowModal(false);
     loadData();
@@ -420,7 +436,7 @@ export default function HostWithdrawalsScreen({ navigation }: Props) {
         <Text style={styles.headerTitle}>Retiros</Text>
         <TouchableOpacity
           style={styles.newBtn}
-          onPress={() => setShowModal(true)}
+          onPress={handleOpenWithdrawalModal}
         >
           <Feather name="plus" size={16} color="#fff" />
           <Text style={styles.newBtnText}>Solicitar</Text>

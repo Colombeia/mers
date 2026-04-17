@@ -171,9 +171,11 @@ export default function BanerDashboardScreen() {
 
   if (loading) return <AnimatedSplash />;
 
-  const activeBanners = banners.filter(b => {
+  const activeBanners = banners.filter((b) => {
     const today = new Date().toISOString().split('T')[0];
-    return b.fechaInicio <= today && b.fechaFin >= today;
+    const start = b.fechaInicio || b.startDate || '';
+    const end = b.fechaFin || b.endDate || '';
+    return !!start && !!end && start <= today && end >= today;
   });
 
   return (
@@ -335,7 +337,10 @@ export default function BanerDashboardScreen() {
             scrollEnabled={false}
             renderItem={({ item }) => {
               const today = new Date().toISOString().split('T')[0];
-              const isActive = item.fechaInicio <= today && item.fechaFin >= today;
+              const start = item.fechaInicio || item.startDate || '';
+              const end = item.fechaFin || item.endDate || '';
+              const isActive = !!start && !!end && start <= today && end >= today;
+              const amount = Number(item.costo ?? item.cost ?? 0);
 
               return (
                 <View style={styles.bannerCard}>
@@ -358,9 +363,9 @@ export default function BanerDashboardScreen() {
                   </View>
 
                   <View style={styles.bannerDetails}>
-                    <Text style={styles.bannerLabel}>Período: <Text style={styles.bannerValue}>{item.fechaInicio} a {item.fechaFin}</Text></Text>
-                    <Text style={styles.bannerLabel}>Costo: <Text style={styles.bannerValue}>€{item.costo.toFixed(2)}</Text></Text>
-                    <Text style={styles.bannerLabel}>Pago: <Text style={styles.bannerValue}>{item.pago}</Text></Text>
+                    <Text style={styles.bannerLabel}>Período: <Text style={styles.bannerValue}>{start || 'Sin fecha'} a {end || 'Sin fecha'}</Text></Text>
+                    <Text style={styles.bannerLabel}>Costo: <Text style={styles.bannerValue}>€{amount.toFixed(2)}</Text></Text>
+                    <Text style={styles.bannerLabel}>Pago: <Text style={styles.bannerValue}>{item.pago || 'pendiente'}</Text></Text>
                     <Text style={styles.bannerLabel} numberOfLines={1}>URL: <Text style={styles.bannerValue} numberOfLines={1}>{item.url}</Text></Text>
                   </View>
 

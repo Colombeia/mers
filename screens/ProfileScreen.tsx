@@ -208,6 +208,8 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
     return roleColors[role];
   };
 
+  const showWithdrawalInfo = realRole === UserRole.HOST && viewMode === 'host';
+
   if (loading) return <AnimatedSplash />;
 
   return (
@@ -285,20 +287,22 @@ export default function ProfileScreen({ navigation }: ProfileScreenProps) {
           </View>
         </View>
 
-        <View style={styles.infoItem}>
-          <View style={styles.infoIconContainer}>
-            <Feather name="credit-card" size={20} color="#64748b" />
+        {showWithdrawalInfo && (
+          <View style={styles.infoItem}>
+            <View style={styles.infoIconContainer}>
+              <Feather name="credit-card" size={20} color="#64748b" />
+            </View>
+            <View style={styles.infoContent}>
+              <Text style={styles.infoLabel}>Método de retiro</Text>
+              <Text style={styles.infoValue} numberOfLines={1}>
+                Banco: {withdrawalBank ? getBankName(withdrawalBank) : 'No configurado'}
+              </Text>
+              <Text style={styles.infoValue} numberOfLines={1}>
+                Cuenta: {withdrawalAccount || 'No configurada'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.infoContent}>
-            <Text style={styles.infoLabel}>Método de retiro</Text>
-            <Text style={styles.infoValue} numberOfLines={1}>
-              Banco: {withdrawalBank ? getBankName(withdrawalBank) : 'No configurado'}
-            </Text>
-            <Text style={styles.infoValue} numberOfLines={1}>
-              Cuenta: {withdrawalAccount || 'No configurada'}
-            </Text>
-          </View>
-        </View>
+        )}
       </View>
 
       {/* Opciones */}

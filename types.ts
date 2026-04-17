@@ -70,16 +70,23 @@ export interface UserDocument {
 export interface Banner {
   id: string;
   title: string;
-  startDate: string; // DateTime en formato ISO
-  endDate: string; // DateTime en formato ISO
-  imageUrl: string;
+  startDate?: string; // DateTime en formato ISO
+  endDate?: string; // DateTime en formato ISO
+  imageUrl?: string;
   url?: string | null;
   clientPhone?: string | null;
   clientEmail?: string | null;
-  cost: number;
-  createdById: string;
-  createdAt: string; // DateTime en formato ISO
-  updatedAt: string; // DateTime en formato ISO
+  cost?: number;
+  createdById?: string;
+  createdAt?: string; // DateTime en formato ISO
+  updatedAt?: string; // DateTime en formato ISO
+  // Compatibilidad con esquema legado móvil
+  fechaInicio?: string;
+  fechaFin?: string;
+  emailCliente?: string | null;
+  telefonoCliente?: string | null;
+  costo?: number;
+  pago?: string | null;
 }
 
 export interface Home {

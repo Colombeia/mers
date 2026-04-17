@@ -40,10 +40,11 @@ interface PaymentSessionState {
   bcvRate: number;
 }
 
-const MERCHANT_PHONE = '04220071320';
+const MERCHANT_PHONE = '04244488170';
 const MERCHANT_BANK = '0169 - R4 BANCO MICROFINANCIERO C.A.';
 const MERCHANT_CEDULA = '507382060';
 const TIMER_SECONDS = 5 * 60;
+
 
 const fetchCurrentBcvRate = async (): Promise<{ bcvRate: number; bcvRateDate?: string | null }> => {
   const rateInfo = await fetchCurrentBcvRateInfo({ force: true });

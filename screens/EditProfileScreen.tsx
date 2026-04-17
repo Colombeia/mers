@@ -15,9 +15,10 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
+import { useAppMode } from '../lib/AppModeContext';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { VENEZUELAN_BANKS, getBankName } from '../constants/banks';
-import { User, UserDocument } from '../types';
+import { User, UserDocument, UserRole } from '../types';
 
 interface EditProfileScreenProps {
   navigation: any;
@@ -51,6 +52,8 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const { userRole: realRole, viewMode } = useAppMode();
+  const showWithdrawalFields = realRole === UserRole.HOST && viewMode === 'host';
   
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -465,31 +468,35 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
             />
           </View>
 
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Banco de retiro</Text>
-            <TouchableOpacity
-              style={[styles.input, styles.selectorInput]}
-              onPress={() => setShowBankPicker(true)}
-              disabled={saving}
-            >
-              <Text style={[styles.selectorText, !withdrawalBank && styles.selectorPlaceholder]}>
-                {withdrawalBank ? getBankName(withdrawalBank) : 'Selecciona un banco'}
-              </Text>
-              <Feather name="chevron-down" size={18} color="#64748b" />
-            </TouchableOpacity>
-          </View>
+          {showWithdrawalFields && (
+            <>
+              <View style={styles.formGroup}>
+                <Text style={styles.label}>Banco de retiro</Text>
+                <TouchableOpacity
+                  style={[styles.input, styles.selectorInput]}
+                  onPress={() => setShowBankPicker(true)}
+                  disabled={saving}
+                >
+                  <Text style={[styles.selectorText, !withdrawalBank && styles.selectorPlaceholder]}>
+                    {withdrawalBank ? getBankName(withdrawalBank) : 'Selecciona un banco'}
+                  </Text>
+                  <Feather name="chevron-down" size={18} color="#64748b" />
+                </TouchableOpacity>
+              </View>
 
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Cuenta de retiro</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ej: 0102-XXXX-XXXX-XXXX"
-              placeholderTextColor="#cbd5e1"
-              value={withdrawalAccount}
-              onChangeText={setWithdrawalAccount}
-              editable={!saving}
-            />
-          </View>
+              <View style={styles.formGroup}>
+                <Text style={styles.label}>Cuenta de retiro</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Ej: 0102-XXXX-XXXX-XXXX"
+                  placeholderTextColor="#cbd5e1"
+                  value={withdrawalAccount}
+                  onChangeText={setWithdrawalAccount}
+                  editable={!saving}
+                />
+              </View>
+            </>
+          )}
 
           <View style={styles.documentsSection}>
             <Text style={styles.documentsTitle}>Documentos de verificación</Text>

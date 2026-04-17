@@ -21,8 +21,8 @@ export function AdminNavigator() {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
-        animationEnabled: true,
-        cardStyle: { backgroundColor: '#f8fafc' },
+        animation: 'slide_from_right',
+        contentStyle: { backgroundColor: '#f8fafc' },
       }}
     >
       <Stack.Screen
