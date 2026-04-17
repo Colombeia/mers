@@ -4,6 +4,7 @@ import { AnimatedSplash } from '../components';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { User, Home, Reservation } from '../types';
 
 interface HostDashboardScreenProps {
@@ -16,6 +17,7 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [totalRevenue, setTotalRevenue] = useState(0);
   const [loading, setLoading] = useState(true);
+  const bcvRate = useBcvRate();
 
   useFocusEffect(
     useCallback(() => {
@@ -127,6 +129,11 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Ingresos Totales</Text>
         <Text style={styles.cardValue}>€{totalRevenue.toFixed(2)}</Text>
+        {formatBsFromEuro(totalRevenue, bcvRate) ? (
+          <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+            Tasa BCV: {formatBsFromEuro(totalRevenue, bcvRate)}
+          </Text>
+        ) : null}
         <Text style={styles.cardLabel}>Ingresos generados</Text>
       </View>
 
@@ -149,6 +156,11 @@ export default function HostDashboardScreen({ navigation }: HostDashboardScreenP
               <Text style={styles.itemTitle}>{home.title || 'Sin título'}</Text>
               <Text style={styles.itemText}>Ubicación: {home.municipality}</Text>
               <Text style={styles.itemText}>Precio: €{home.price}</Text>
+              {formatBsFromEuro(Number(home.price || 0), bcvRate) ? (
+                <Text style={[styles.itemText, { fontSize: 12, color: '#64748b' }]}>
+                  Tasa BCV: {formatBsFromEuro(Number(home.price || 0), bcvRate)}
+                </Text>
+              ) : null}
             </View>
           ))
         )}

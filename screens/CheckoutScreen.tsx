@@ -14,7 +14,8 @@ import {
   View,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { appFetch, getPublicImageUrl, supabase } from '../lib/supabase';
+import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { fetchCurrentBcvRateInfo, formatBsFromEuro, useBcvRate } from '../lib/currency';
 import ReceiverPaymentStep from '../components/ReceiverPaymentStep';
 import { Home, PaymentMethod, PaymentStatus, Reservation, ReservationStatus } from '../types';
 import { VENEZUELAN_BANKS, getBankName } from '../constants/banks';
@@ -44,95 +45,18 @@ const MERCHANT_BANK = '0169 - R4 BANCO MICROFINANCIERO C.A.';
 const MERCHANT_CEDULA = '507382060';
 const TIMER_SECONDS = 5 * 60;
 
-const getApiBaseUrl = () => {
-  try {
-    const extra = require('../app.json')?.expo?.extra || {};
-    const rawUrl =
-      process.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
-      process.env.EXPO_PUBLIC_API_URL?.trim() ||
-      extra.EXPO_PUBLIC_API_BASE_URL?.trim() ||
-      extra.EXPO_PUBLIC_API_URL?.trim() ||
-      '';
-
-    return rawUrl.replace(/\/+$/, '');
-  } catch {
-    return '';
-  }
-};
-
-const parseBcvRateValue = (value: unknown): number => {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value;
-  }
-
-  const rawText = String(value ?? '').trim();
-  if (!rawText) return 0;
-
-  const compact = rawText.replace(/\s+/g, '');
-  const hasComma = compact.includes(',');
-  const hasDot = compact.includes('.');
-
-  let normalized = compact;
-  if (hasComma && hasDot) {
-    normalized = compact.lastIndexOf(',') > compact.lastIndexOf('.')
-      ? compact.replace(/\./g, '').replace(',', '.')
-      : compact.replace(/,/g, '');
-  } else if (hasComma) {
-    normalized = compact.replace(',', '.');
-  }
-
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
 const fetchCurrentBcvRate = async (): Promise<{ bcvRate: number; bcvRateDate?: string | null }> => {
-  const apiBaseUrl = getApiBaseUrl();
+  const rateInfo = await fetchCurrentBcvRateInfo({ force: true });
 
-  if (apiBaseUrl) {
-    try {
-      const response = await appFetch(`${apiBaseUrl}/api/admin/settings/bcv-rate`, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-
-      const rawText = await response.text();
-      const payload = rawText ? JSON.parse(rawText) : null;
-      const apiRate = parseBcvRateValue((payload as any)?.bcvRate);
-
-      if (response.ok && apiRate > 0) {
-        return {
-          bcvRate: apiRate,
-          bcvRateDate: (payload as any)?.bcvRateDate || null,
-        };
-      }
-    } catch (error) {
-      console.warn('No se pudo leer la tasa BCV desde el backend web. Se intentará con Supabase.', error);
-    }
-  }
-
-  const { data: platformConfig, error: platformError } = await supabase
-    .from('PlatformConfig')
-    .select('bcvRate,bcvRateDate')
-    .limit(1)
-    .maybeSingle();
-
-  if (platformError) {
-    throw new Error('No se pudo obtener la tasa BCV del día para Pago Móvil.');
-  }
-
-  const supabaseRate = parseBcvRateValue((platformConfig as any)?.bcvRate);
-  if (!Number.isFinite(supabaseRate) || supabaseRate <= 0) {
+  if (!rateInfo.bcvRate || rateInfo.bcvRate <= 0) {
     throw new Error('No hay tasa BCV válida configurada para procesar este pago.');
   }
 
   return {
-    bcvRate: supabaseRate,
-    bcvRateDate: (platformConfig as any)?.bcvRateDate || null,
+    bcvRate: rateInfo.bcvRate,
+    bcvRateDate: rateInfo.bcvRateDate || null,
   };
 };
-
 const generateId = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
     const random = Math.floor(Math.random() * 16);
@@ -209,7 +133,9 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
   const [timeLeft, setTimeLeft] = useState(TIMER_SECONDS);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [liveReservationStatus, setLiveReservationStatus] = useState<ReservationStatus | null>(null);
+  const displayBcvRate = useBcvRate();
   const [livePaymentStatus, setLivePaymentStatus] = useState<PaymentStatus | null>(null);
+  const effectiveBcvRate = paymentSession?.bcvRate ?? displayBcvRate;
 
   // Si no viene commissionPercent, leerlo de Supabase
   // La comisión no se muestra ni se calcula en el proceso de pago del guest
@@ -356,8 +282,11 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         return;
       }
 
-      const { bcvRate, bcvRateDate } = await fetchCurrentBcvRate();
+      const currentRateInfo = !effectiveBcvRate || effectiveBcvRate <= 0
+        ? await fetchCurrentBcvRate()
+        : { bcvRate: effectiveBcvRate, bcvRateDate: null };
 
+      const { bcvRate, bcvRateDate } = currentRateInfo;
       const totalBs = Number((totalAmount * bcvRate).toFixed(2));
       const subtotalBs = Number((subtotal * bcvRate).toFixed(2));
       const reservationId = generateId();
@@ -474,12 +403,26 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
           <Text style={styles.sectionTitle}>Detalle del precio</Text>
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>€{Number(home.price || 0)} × {nights} noche{nights > 1 ? 's' : ''} × {guests} huésped{guests > 1 ? 'es' : ''}</Text>
-            <Text style={styles.priceValue}>{formatMoney(subtotal)}</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.priceValue}>{formatMoney(subtotal)}</Text>
+              {formatBsFromEuro(subtotal, effectiveBcvRate) ? (
+                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  {formatBsFromEuro(subtotal, effectiveBcvRate)}
+                </Text>
+              ) : null}
+            </View>
           </View>
           <View style={styles.totalDivider} />
           <View style={styles.priceRow}>
             <Text style={styles.totalLabel}>Total (EUR)</Text>
-            <Text style={styles.totalValue}>{formatMoney(totalAmount)}</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.totalValue}>{formatMoney(totalAmount)}</Text>
+              {formatBsFromEuro(totalAmount, effectiveBcvRate) ? (
+                <Text style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
+                  {formatBsFromEuro(totalAmount, effectiveBcvRate)}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </View>
 

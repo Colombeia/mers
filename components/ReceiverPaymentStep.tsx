@@ -1,6 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { PaymentStatus, ReservationStatus } from '../types';
 
 interface ReceiverPaymentStepProps {
@@ -57,6 +58,41 @@ export default function ReceiverPaymentStep({
   onViewReservation,
   onRetry,
 }: ReceiverPaymentStepProps) {
+  const copyValue = async (label: string, value?: string) => {
+    const normalized = String(value ?? '').trim();
+    if (!normalized) return;
+
+    try {
+      await Clipboard.setStringAsync(normalized);
+      Alert.alert('Copiado', `${label} copiado al portapapeles.`);
+    } catch (error) {
+      console.warn(`No se pudo copiar ${label.toLowerCase()}:`, error);
+      Alert.alert('Error', `No se pudo copiar ${label.toLowerCase()}.`);
+    }
+  };
+
+  const renderCopyableDetail = (label: string, value?: string, formatter?: (raw?: string) => string) => {
+    const displayValue = formatter ? formatter(value) : String(value ?? '');
+    if (!displayValue) return null;
+
+    return (
+      <View style={styles.copyRow}>
+        <Text style={[styles.detailLine, styles.copyText]}>
+          <Text style={styles.detailKey}>{label}:</Text> {displayValue}
+        </Text>
+        <TouchableOpacity
+          onPress={() => copyValue(label, displayValue)}
+          style={styles.copyButton}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel={`Copiar ${label.toLowerCase()}`}
+        >
+          <Feather name="copy" size={16} color="#1d4ed8" />
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
   const timedOut = timeLeft <= 0;
   const isConfirmed =
     reservationStatus === ReservationStatus.CONFIRMED || paymentStatus === PaymentStatus.CONFIRMED;
@@ -107,9 +143,9 @@ export default function ReceiverPaymentStep({
       <View style={styles.detailsCard}>
         <Text style={styles.detailsLabel}>Ingresa estos datos en tu banco</Text>
         <Text style={styles.detailLine}><Text style={styles.detailKey}>Operación:</Text> Comercios</Text>
-        {!!merchantCedula && <Text style={styles.detailLine}><Text style={styles.detailKey}>Documento:</Text> {merchantCedula}</Text>}
+        {renderCopyableDetail('Documento', merchantCedula)}
         {!!merchantBank && <Text style={styles.detailLine}><Text style={styles.detailKey}>Banco:</Text> {merchantBank}</Text>}
-        {!!merchantPhone && <Text style={styles.detailLine}><Text style={styles.detailKey}>Teléfono:</Text> {formatMerchantPhone(merchantPhone)}</Text>}
+        {renderCopyableDetail('Teléfono', merchantPhone, formatMerchantPhone)}
         <Text style={styles.detailLine}><Text style={styles.detailKey}>Concepto:</Text> zerkka</Text>
 
         <View style={styles.amountDivider} />
@@ -226,6 +262,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0f172a',
     marginBottom: 6,
+  },
+  copyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 8,
+  },
+  copyText: {
+    flex: 1,
+    marginBottom: 0,
+  },
+  copyButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#dbeafe',
   },
   detailKey: {
     fontWeight: '700',

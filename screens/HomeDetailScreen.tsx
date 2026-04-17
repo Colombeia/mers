@@ -14,6 +14,7 @@ import { AnimatedSplash } from '../components';
 import { fetchHomeReviews, HomeReviewStats, ReviewWithUser } from '../lib/mobileApi';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { Home, PublishStatus, Reservation, ReservationStatus, UserRole } from '../types';
 
 interface HomeDetailScreenProps {
@@ -76,6 +77,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
   const [isFavorite, setIsFavorite] = useState(false);
   const [guests, setGuests] = useState(1);
   const [reviewStats, setReviewStats] = useState<HomeReviewStats | null>(null);
+  const bcvRate = useBcvRate();
 
   const [currentMonth, setCurrentMonth] = useState(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1)
@@ -587,12 +589,26 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
             </View>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Subtotal</Text>
-              <Text style={styles.summaryValue}>{formatMoney(subtotal)}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.summaryValue}>{formatMoney(subtotal)}</Text>
+                {formatBsFromEuro(subtotal, bcvRate) ? (
+                  <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                    Tasa BCV: {formatBsFromEuro(subtotal, bcvRate)}
+                  </Text>
+                ) : null}
+              </View>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
               <Text style={styles.summaryTotalLabel}>Total</Text>
-              <Text style={styles.summaryTotalValue}>{formatMoney(total)}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.summaryTotalValue}>{formatMoney(total)}</Text>
+                {formatBsFromEuro(total, bcvRate) ? (
+                  <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                    Tasa BCV: {formatBsFromEuro(total, bcvRate)}
+                  </Text>
+                ) : null}
+              </View>
             </View>
           </View>
 
@@ -671,6 +687,11 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
       <View style={styles.footer}>
         <View>
           <Text style={styles.price}>{formatMoney(pricePerNight)}</Text>
+          {formatBsFromEuro(pricePerNight, bcvRate) ? (
+            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+              Tasa BCV: {formatBsFromEuro(pricePerNight, bcvRate)}
+            </Text>
+          ) : null}
           <Text style={styles.priceLabel}>/ noche</Text>
         </View>
         <TouchableOpacity

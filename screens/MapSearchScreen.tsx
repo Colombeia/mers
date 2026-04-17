@@ -8,6 +8,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import OsmLeafletMap, { OsmLeafletMarker } from '../components/OsmLeafletMap';
 import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
 import { supabase, getPublicImageUrl } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { Home } from '../types';
 
 //  Constantes 
@@ -100,6 +101,7 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const bcvRate = useBcvRate();
 
   //  Fetch 
 
@@ -210,9 +212,16 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
               {getStateLabel(selectedHome.country) || 'Sin estado'}
               {selectedHome.municipality ? `, ${selectedHome.municipality}` : ''}
             </Text>
-            <Text style={styles.previewPrice}>
-              €{Math.round(Number(selectedHome.price || 0))} / noche
-            </Text>
+            <View>
+              <Text style={styles.previewPrice}>
+                €{Math.round(Number(selectedHome.price || 0))} / noche
+              </Text>
+              {formatBsFromEuro(Number(selectedHome.price || 0), bcvRate) ? (
+                <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                  Tasa BCV: {formatBsFromEuro(Number(selectedHome.price || 0), bcvRate)}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </TouchableOpacity>
       ) : null}

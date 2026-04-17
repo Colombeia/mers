@@ -16,6 +16,7 @@ import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { createReview, fetchReservationReviewIds } from '../lib/mobileApi';
 import { Home, Reservation, ReservationStatus } from '../types';
 
@@ -57,6 +58,7 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
   const [reviewModal, setReviewModal] = useState<ReviewModal | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const bcvRate = useBcvRate();
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'activas' | 'completadas'>('activas');
 
@@ -247,7 +249,14 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
 
                 <View style={styles.footerRow}>
                   <Text style={styles.nightsText}>{reservation.nights} noches</Text>
-                  <Text style={styles.totalText}>{formatMoney(reservation.totalAmount || 0)}</Text>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.totalText}>{formatMoney(reservation.totalAmount || 0)}</Text>
+                    {formatBsFromEuro(Number(reservation.totalAmount || 0), bcvRate) ? (
+                      <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                        Tasa BCV: {formatBsFromEuro(Number(reservation.totalAmount || 0), bcvRate)}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
 
                 {String(reservation.status).toUpperCase() === 'COMPLETED' &&

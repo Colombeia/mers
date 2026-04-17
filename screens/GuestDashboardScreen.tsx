@@ -13,6 +13,7 @@ import { Feather } from '@expo/vector-icons';
 import { getPrimaryCategoryName } from '../lib/homeCategories';
 import { fetchReservationReviewIds } from '../lib/mobileApi';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { User, Home, Favorite, Reservation, ReservationStatus, PublishStatus } from '../types';
 
 const { width } = Dimensions.get('window');
@@ -30,6 +31,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
   const [pendingReviews, setPendingReviews] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const bcvRate = useBcvRate();
 
   useEffect(() => {
     loadGuestData();
@@ -200,6 +202,11 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
         <View style={styles.priceRow}>
           <View>
             <Text style={styles.price}>€{home.price || 0}</Text>
+            {formatBsFromEuro(Number(home.price || 0), bcvRate) ? (
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                Tasa BCV: {formatBsFromEuro(Number(home.price || 0), bcvRate)}
+              </Text>
+            ) : null}
             <Text style={styles.priceLabel}>/ noche</Text>
           </View>
           <View style={styles.detailsButton}>

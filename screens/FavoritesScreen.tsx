@@ -13,6 +13,7 @@ import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { Home } from '../types';
 
 const { width } = Dimensions.get('window');
@@ -26,6 +27,7 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
   const [favorites, setFavorites] = useState<Home[]>([]);
   const [loading, setLoading] = useState(true);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const bcvRate = useBcvRate();
 
   useEffect(() => {
     loadFavorites();
@@ -127,6 +129,11 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
             {item.municipality || 'Ubicación'}, {item.country || 'País'}
           </Text>
           <Text style={styles.price}>€{item.price?.toFixed(2) || '0.00'}</Text>
+          {formatBsFromEuro(Number(item.price || 0), bcvRate) ? (
+            <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+              Tasa BCV: {formatBsFromEuro(Number(item.price || 0), bcvRate)}
+            </Text>
+          ) : null}
         </View>
       </TouchableOpacity>
     );

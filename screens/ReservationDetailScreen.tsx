@@ -13,6 +13,7 @@ import {
 import { AnimatedSplash } from '../components';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { Home, Payment, PaymentStatus, Reservation, ReservationStatus } from '../types';
 
 interface ReservationDetailScreenProps {
@@ -47,6 +48,7 @@ const paymentStatusMeta: Record<PaymentStatus, string> = {
 
 export default function ReservationDetailScreen({ route, navigation }: ReservationDetailScreenProps) {
   const { reservationId } = route.params;
+  const bcvRate = useBcvRate();
 
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
@@ -192,7 +194,14 @@ export default function ReservationDetailScreen({ route, navigation }: Reservati
           </View>
           <View style={styles.row}>
             <Text style={styles.label}>Total reserva</Text>
-            <Text style={styles.totalValue}>{formatMoney(reservation.totalAmount || 0)}</Text>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.totalValue}>{formatMoney(reservation.totalAmount || 0)}</Text>
+              {formatBsFromEuro(Number(reservation.totalAmount || 0), bcvRate) ? (
+                <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                  Tasa BCV: {formatBsFromEuro(Number(reservation.totalAmount || 0), bcvRate)}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </View>
 
@@ -209,7 +218,14 @@ export default function ReservationDetailScreen({ route, navigation }: Reservati
             </View>
             <View style={styles.row}>
               <Text style={styles.label}>Total</Text>
-              <Text style={styles.value}>{formatMoney(payment.subtotal || 0)}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.value}>{formatMoney(payment.subtotal || 0)}</Text>
+                {formatBsFromEuro(Number(payment.subtotal || 0), bcvRate) ? (
+                  <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                    Tasa BCV: {formatBsFromEuro(Number(payment.subtotal || 0), bcvRate)}
+                  </Text>
+                ) : null}
+              </View>
             </View>
           </View>
         ) : null}

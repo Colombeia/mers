@@ -11,6 +11,7 @@ import { AnimatedSplash } from '../components';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { Home, PublishStatus } from '../types';
 
 interface HostPropertiesScreenProps {
@@ -20,6 +21,7 @@ interface HostPropertiesScreenProps {
 export default function HostPropertiesScreen({ navigation }: HostPropertiesScreenProps) {
   const [homes, setHomes] = useState<Home[]>([]);
   const [loading, setLoading] = useState(true);
+  const bcvRate = useBcvRate();
 
   const loadHostProperties = async () => {
     try {
@@ -116,7 +118,14 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
                   {home.municipality || 'Sin ubicación'}{home.country ? `, ${home.country}` : ''}
                 </Text>
                 <View style={styles.rowBottom}>
-                  <Text style={styles.price}>€{home.price || 0} / noche</Text>
+                  <View>
+                    <Text style={styles.price}>€{home.price || 0} / noche</Text>
+                    {formatBsFromEuro(Number(home.price || 0), bcvRate) ? (
+                      <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                        Tasa BCV: {formatBsFromEuro(Number(home.price || 0), bcvRate)}
+                      </Text>
+                    ) : null}
+                  </View>
                   <Feather name="chevron-right" size={18} color="#94a3b8" />
                 </View>
               </View>

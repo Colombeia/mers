@@ -25,6 +25,7 @@ import {
 } from '../lib/homeCategories';
 import { getHomeLatitude, getHomeLongitude } from '../lib/homeRecord';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
+import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { fetchHomeReviews } from '../lib/mobileApi';
 import { Home, PublishStatus, User } from '../types';
 
@@ -351,6 +352,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
   );
   const [isLocatingUser, setIsLocatingUser] = useState(false);
   const [selectedMapPreviewHomeId, setSelectedMapPreviewHomeId] = useState<string | null>(null);
+  const bcvRate = useBcvRate();
 
   const resetHomeToken = route?.params?.resetHomeToken;
   const openSearchToken = route?.params?.openSearchToken;
@@ -1435,8 +1437,15 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
           </Text>
 
           <View style={styles.priceRow}>
-            <Text style={styles.price}>€{home.price || 0}</Text>
-            <Text style={styles.priceLabel}> / noche por persona</Text>
+            <View>
+              <Text style={styles.price}>€{home.price || 0}</Text>
+              {formatBsFromEuro(Number(home.price || 0), bcvRate) ? (
+                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  Tasa BCV: {formatBsFromEuro(Number(home.price || 0), bcvRate)}
+                </Text>
+              ) : null}
+              <Text style={styles.priceLabel}> / noche por persona</Text>
+            </View>
 
             <TouchableOpacity
               style={[styles.detailsButton, !canOpenDetail && styles.detailsButtonDisabled]}
@@ -1711,9 +1720,16 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
                             ? `, ${selectedMapPreviewHome.municipality}`
                             : ''}
                         </Text>
-                        <Text style={styles.searchResultsPreviewPrice}>
-                          €{Math.round(Number(selectedMapPreviewHome.price || 0))} / noche
-                        </Text>
+                        <View>
+                          <Text style={styles.searchResultsPreviewPrice}>
+                            €{Math.round(Number(selectedMapPreviewHome.price || 0))} / noche
+                          </Text>
+                          {formatBsFromEuro(Number(selectedMapPreviewHome.price || 0), bcvRate) ? (
+                            <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                              Tasa BCV: {formatBsFromEuro(Number(selectedMapPreviewHome.price || 0), bcvRate)}
+                            </Text>
+                          ) : null}
+                        </View>
                       </View>
                     </TouchableOpacity>
                   ) : null}

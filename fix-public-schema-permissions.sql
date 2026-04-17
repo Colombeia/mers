@@ -36,6 +36,14 @@ BEGIN
 	IF to_regclass('public."User"') IS NOT NULL THEN
 		EXECUTE 'GRANT SELECT, UPDATE ON TABLE public."User" TO authenticated';
 	END IF;
+
+	IF to_regclass('public."PlatformConfig"') IS NOT NULL THEN
+		EXECUTE 'GRANT SELECT ON TABLE public."PlatformConfig" TO anon, authenticated';
+	END IF;
+
+	IF to_regclass('public."BcvRateHistory"') IS NOT NULL THEN
+		EXECUTE 'GRANT SELECT ON TABLE public."BcvRateHistory" TO anon, authenticated';
+	END IF;
 END $$;
 
 -- Si RLS esta activo en tablas publicas, los GRANT no bastan: crear politicas de lectura.
@@ -176,6 +184,42 @@ BEGIN
 		-- Nota: no crear policy "admin all" sobre la misma tabla User porque genera
 		-- recursión infinita en RLS (42P17) al auto-consultar User dentro de su policy.
 		EXECUTE 'DROP POLICY IF EXISTS user_select_admin_all ON public."User"';
+	END IF;
+
+	IF to_regclass('public."PlatformConfig"') IS NOT NULL THEN
+		ALTER TABLE public."PlatformConfig" ENABLE ROW LEVEL SECURITY;
+
+		IF NOT EXISTS (
+			SELECT 1
+			FROM pg_policies
+			WHERE schemaname = 'public'
+				AND tablename = 'PlatformConfig'
+				AND policyname = 'platformconfig_public_read'
+		) THEN
+			CREATE POLICY platformconfig_public_read
+				ON public."PlatformConfig"
+				FOR SELECT
+				TO anon, authenticated
+				USING (true);
+		END IF;
+	END IF;
+
+	IF to_regclass('public."BcvRateHistory"') IS NOT NULL THEN
+		ALTER TABLE public."BcvRateHistory" ENABLE ROW LEVEL SECURITY;
+
+		IF NOT EXISTS (
+			SELECT 1
+			FROM pg_policies
+			WHERE schemaname = 'public'
+				AND tablename = 'BcvRateHistory'
+				AND policyname = 'bcvratehistory_public_read'
+		) THEN
+			CREATE POLICY bcvratehistory_public_read
+				ON public."BcvRateHistory"
+				FOR SELECT
+				TO anon, authenticated
+				USING (true);
+		END IF;
 	END IF;
 
 	IF to_regclass('public."Reservation"') IS NOT NULL THEN
