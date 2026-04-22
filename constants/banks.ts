@@ -29,7 +29,7 @@ export const VENEZUELAN_BANKS: Bank[] = [
   { code: "0157", name: "DELSUR BANCO UNIVERSAL", value: "delsur" },
   { code: "0601", name: "INSTITUTO MUNICIPAL DE CREDITO POPULAR", value: "imcp" },
   { code: "0178", name: "N58 BANCO DIGITAL BANCO MICROFINANCIERO SA", value: "n58_banco_digital" },
-  { code: "0169R4", name: "BANCO MICROFINANCIERO C.A.", value: "banco_microfinanciero" },
+  { code: "0169", name: "R4 BANCO MICROFINANCIERO C.A.", value: "r4_banco_microfinanciero" },
 ];
 
 export const getBankName = (value: string): string => {
