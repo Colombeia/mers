@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Switch,
   SafeAreaView,
   Image,
+  Linking,
+  Alert,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
@@ -15,6 +18,23 @@ interface PrivacySecurityScreenProps {
 }
 
 export default function PrivacySecurityScreen({ navigation }: PrivacySecurityScreenProps) {
+  const [showCity, setShowCity] = useState(true);
+  const [showStayDuration, setShowStayDuration] = useState(true);
+  const [allowAnalytics, setAllowAnalytics] = useState(false);
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Eliminar cuenta',
+      'Serás redirigido a nuestra página web para completar el proceso de eliminación de cuenta.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Continuar',
+          onPress: () => Linking.openURL('https://www.zerkka.app/eliminar-cuenta'),
+        },
+      ]
+    );
+  };
   return (
     <SafeAreaView style={styles.safeArea}>
     <ScrollView style={styles.container}>
@@ -92,6 +112,71 @@ export default function PrivacySecurityScreen({ navigation }: PrivacySecurityScr
         <Text style={styles.infoText}>
           Tu seguridad es importante para nosotros. Mantén tu contraseña segura y revisa regularmente tu actividad de inicio de sesión.
         </Text>
+      </View>
+
+      {/* Visibilidad en reseñas */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Visibilidad en reseñas</Text>
+        <Text style={styles.sectionDesc}>
+          Controla qué información tuya se muestra cuando escribes una reseña. Los cambios aplican a todas tus reseñas, incluyendo las anteriores.
+        </Text>
+      </View>
+
+      <View style={styles.toggleSection}>
+        <View style={styles.toggleItem}>
+          <View style={styles.toggleContent}>
+            <Text style={styles.toggleTitle}>Mostrar mi estado o ciudad</Text>
+            <Text style={styles.toggleSubtext}>Ej.: Caracas, Venezuela</Text>
+          </View>
+          <Switch
+            value={showCity}
+            onValueChange={setShowCity}
+            trackColor={{ false: '#cbd5e1', true: '#86efac' }}
+            thumbColor={showCity ? '#10b981' : '#94a3b8'}
+          />
+        </View>
+
+        <View style={[styles.toggleItem, { borderBottomWidth: 0 }]}>
+          <View style={styles.toggleContent}>
+            <Text style={styles.toggleTitle}>Mostrar duración de mi estadía</Text>
+            <Text style={styles.toggleSubtext}>Ej.: unos días, una semana, etc.</Text>
+          </View>
+          <Switch
+            value={showStayDuration}
+            onValueChange={setShowStayDuration}
+            trackColor={{ false: '#cbd5e1', true: '#86efac' }}
+            thumbColor={showStayDuration ? '#10b981' : '#94a3b8'}
+          />
+        </View>
+      </View>
+
+      {/* Protección de datos */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Protección de datos</Text>
+      </View>
+
+      <View style={styles.toggleSection}>
+        <View style={styles.toggleItem}>
+          <View style={styles.toggleContent}>
+            <Text style={styles.toggleTitle}>Mejorar la experiencia personalizada</Text>
+            <Text style={styles.toggleSubtext}>
+              Cuando está activo, usamos tu actividad para ofrecerte sugerencias más relevantes dentro de la plataforma.
+            </Text>
+          </View>
+          <Switch
+            value={allowAnalytics}
+            onValueChange={setAllowAnalytics}
+            trackColor={{ false: '#cbd5e1', true: '#86efac' }}
+            thumbColor={allowAnalytics ? '#10b981' : '#94a3b8'}
+          />
+        </View>
+      </View>
+
+      {/* Acciones de cuenta */}
+      <View style={styles.actionSection}>
+        <TouchableOpacity style={styles.actionButton} onPress={handleDeleteAccount}>
+          <Text style={styles.actionButtonText}>Eliminar mi cuenta</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.spacer} />
@@ -203,7 +288,64 @@ const styles = StyleSheet.create({
     color: '#64748b',
     lineHeight: 18,
   },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    paddingBottom: 8,
+  },
+  sectionDesc: {
+    fontSize: 13,
+    color: '#64748b',
+    lineHeight: 19,
+    marginTop: 4,
+  },
+  toggleSection: {
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 16,
+  },
+  toggleItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    gap: 12,
+  },
+  toggleContent: {
+    flex: 1,
+  },
+  toggleTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1e293b',
+    marginBottom: 2,
+  },
+  toggleSubtext: {
+    fontSize: 12,
+    color: '#94a3b8',
+    lineHeight: 17,
+  },
+  actionSection: {
+    paddingHorizontal: 16,
+    paddingTop: 24,
+  },
+  actionButton: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    paddingVertical: 16,
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+  },
+  actionButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#ef4444',
+  },
   spacer: {
-    height: 32,
+    height: 40,
   },
 });

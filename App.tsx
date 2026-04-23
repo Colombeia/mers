@@ -20,6 +20,8 @@ import WelcomeScreen from "./screens/WelcomeScreen";
 import LoginScreen from "./screens/LoginScreen";
 import RegisterScreen from "./screens/RegisterScreen";
 import ForgotPasswordScreen from "./screens/ForgotPasswordScreen";
+import TwoFactorVerifyScreen from "./screens/TwoFactorVerifyScreen";
+import { authCallbacks } from "./lib/authCallbacks";
 
 // Dashboard Screens
 import GuestDashboardScreen from "./screens/GuestDashboardScreen";
@@ -397,6 +399,9 @@ export default function App() {
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('guest');
+  const [twoFactorPending, setTwoFactorPending] = useState(false);
+  // Ref para saltarse la verificacion 2FA una vez que el usuario ya verifico
+  const twoFactorVerifiedRef = React.useRef(false);
   console.log("[App] Componente montado");
 
   const isInvalidRefreshTokenError = (value: unknown) => {
@@ -485,29 +490,45 @@ export default function App() {
       console.log('[App] Consultando rol del usuario en Supabase...');
       const { data, error } = await supabase
         .from("User")
-        .select("role")
+        .select("role, two_factor_enabled")
         .eq("id", userId)
         .maybeSingle();
 
       if (error) throw error;
 
       if (data && data.role) {
+        // Si 2FA está activo y aún no fue verificado en esta sesión, pausar el login
+        if (data.two_factor_enabled && !twoFactorVerifiedRef.current) {
+          console.log('[App] 2FA requerido, esperando verificación...');
+          // Registrar callback para cuando TwoFactorVerifyScreen complete la verificación
+          authCallbacks.onTwoFactorVerified = () => {
+            twoFactorVerifiedRef.current = true;
+            authCallbacks.onTwoFactorVerified = undefined;
+            setTwoFactorPending(false);
+            loadUserRole(userId);
+          };
+          setTwoFactorPending(true);
+          setLoading(false);
+          return;
+        }
+
         console.log('[App] Rol encontrado:', data.role);
         const role = data.role as UserRole;
         setUserRole(role);
-        // Los HOST arrancan en modo host; el resto en modo guest
         setViewMode(role === UserRole.HOST ? 'host' : 'guest');
         setIsAuthenticated(true);
+        setTwoFactorPending(false);
       } else {
         console.warn("[App] Usuario no encontrado en tabla User, usando rol por defecto GUEST");
         setUserRole(UserRole.GUEST);
         setIsAuthenticated(true);
+        setTwoFactorPending(false);
       }
     } catch (error) {
       console.error("[App] Error al cargar rol del usuario:", error);
-      // En caso de error, permitir acceso como GUEST
       setUserRole(UserRole.GUEST);
       setIsAuthenticated(true);
+      setTwoFactorPending(false);
     } finally {
       setLoading(false);
       console.log('[App] Finalizó carga de rol, loading:', loading);
@@ -542,6 +563,10 @@ export default function App() {
         <StatusBar style="dark" />
         {isAuthenticated ? (
           getDashboardByRole()
+        ) : twoFactorPending ? (
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="TwoFactorVerify" component={TwoFactorVerifyScreen} />
+          </Stack.Navigator>
         ) : (
           <Stack.Navigator
             screenOptions={{
@@ -552,6 +577,7 @@ export default function App() {
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Register" component={RegisterScreen} />
             <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+            <Stack.Screen name="TwoFactorVerify" component={TwoFactorVerifyScreen} />
           </Stack.Navigator>
         )}
       </NavigationContainer>

@@ -14,6 +14,8 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { checkSupabaseConnectivity, supabase } from '../lib/supabase';
 import { createUserSession } from '../lib/sessions';
+import { getTwoFactorStatus, sendTwoFactorCode } from '../lib/twoFactor';
+import { authCallbacks } from '../lib/authCallbacks';
 
 export default function LoginScreen({ navigation, route }: any) {
   const [email, setEmail] = useState('');
@@ -88,7 +90,24 @@ export default function LoginScreen({ navigation, route }: any) {
 
         if (signInError) throw signInError;
 
-        // Registrar sesión en BD después de login exitoso
+        // Verificar si el usuario tiene 2FA activo
+        const twoFactorStatus = await getTwoFactorStatus();
+        if (twoFactorStatus.enabled) {
+          // Enviar código por email y navegar a la pantalla de verificación
+          const sendResult = await sendTwoFactorCode();
+          if (!sendResult.ok) {
+            Alert.alert('Error', sendResult.error || 'No se pudo enviar el código de verificación');
+            // Cerrar sesión para no dejar estado inconsistente
+            await supabase.auth.signOut();
+            return;
+          }
+          // Registrar sesión y navegar a verificación 2FA
+          await createUserSession().catch(() => {});
+          navigation.navigate('TwoFactorVerify');
+          return;
+        }
+
+        // Registrar sesión en BD después de login exitoso (sin 2FA)
         const sessionCreated = await createUserSession();
         if (!sessionCreated) {
           console.warn('⚠️ Session registration failed, but login succeeded');
