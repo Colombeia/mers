@@ -185,13 +185,14 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
   const [propertyData, setPropertyData] = useState({
     title: '', description: '', price: '',
     guests: 0, bedrooms: 0, bathrooms: 0, beds: 0,
-    address: '', city: '', state: '', checkInTime: '', contactNumber: '', country: '', lat: '', lng: '', photo: '',
+    address: '', city: '', state: '', checkInTime: '', checkOutTime: '', contactNumber: '', stateCode: '', lat: '', lng: '', photo: '',
   });
   const [error, setError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showStateOptions, setShowStateOptions] = useState(false);
   const [showCityOptions, setShowCityOptions] = useState(false);
   const [showCheckInPicker, setShowCheckInPicker] = useState(false);
+  const [showCheckOutPicker, setShowCheckOutPicker] = useState(false);
 
   const selectedState = React.useMemo(
     () => findVenezuelaStateByName(propertyData.state),
@@ -316,7 +317,7 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
           if (existingHomeError) {
             console.warn('No se pudo cargar la propiedad a editar.', existingHomeError);
           } else if (existingHome) {
-            const rawStateCode = String((existingHome as any).country || '').trim();
+            const rawStateCode = String((existingHome as any).stateCode || '').trim();
             const rawStateName = String((existingHome as any).state || '').trim();
             const stateDisplay = rawStateName || getStateNameByCode(rawStateCode) || rawStateCode;
             const municipalityDisplay = getMunicipalityLabelForState(
@@ -340,8 +341,9 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
               city: municipalityDisplay,
               state: stateDisplay,
               checkInTime: String((existingHome as any).checkInTime || (existingHome as any).checkinTime || ''),
+              checkOutTime: String((existingHome as any).checkOutTime || (existingHome as any).checkoutTime || ''),
               contactNumber: normalizePhoneNumber(String((existingHome as any).contactNumber || prev.contactNumber || '')),
-              country: rawStateCode || prev.country,
+              stateCode: rawStateCode || prev.stateCode,
               lat: String((existingHome as any).latitude ?? (existingHome as any).lat ?? ''),
               lng: String((existingHome as any).longitude ?? (existingHome as any).lng ?? ''),
               photo: String((existingHome as any).photo || ''),
@@ -389,7 +391,7 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
       ...prev,
       state: state.name,
       city: state.cities.includes(prev.city) ? prev.city : '',
-      country: state.code,
+      stateCode: state.code,
       lat: prev.lat || String(state.latitude),
       lng: prev.lng || String(state.longitude),
     }));
@@ -614,11 +616,12 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
       }
 
       const normalizedState = propertyData.state.trim();
-      const normalizedStateCode = String(propertyData.country || getStateCodeByName(normalizedState)).trim();
+      const normalizedStateCode = String(propertyData.stateCode || getStateCodeByName(normalizedState)).trim();
       const normalizedMunicipality = propertyData.city.trim();
       const normalizedMunicipalityValue = getMunicipalityValueForState(normalizedState, normalizedMunicipality);
       const normalizedAddress = propertyData.address.trim();
       const normalizedCheckInTime = propertyData.checkInTime.trim();
+      const normalizedCheckOutTime = propertyData.checkOutTime.trim();
       const normalizedContactNumber = normalizePhoneNumber(propertyData.contactNumber);
 
       const targetHomeId = homeId || generateId();
@@ -635,7 +638,9 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
         exactAddress: normalizedAddress || null,
         municipality: normalizedMunicipalityValue || null,
         checkInTime: normalizedCheckInTime || null,
+        checkOutTime: normalizedCheckOutTime || null,
         contactNumber: normalizedContactNumber || null,
+        stateCode: normalizedStateCode || null,
         country: normalizedStateCode || null,
         propertyTypeId: selectedCategory,
         categoryName: selectedType?.name ?? null,
@@ -691,10 +696,11 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
 
       if (propError) throw propError;
 
-      // Compatibilidad: algunos entornos legacy leen city/state/address/location y variantes de check-in.
+      // Compatibilidad: algunos entornos legacy leen city/state/address/location y variantes de check-in/check-out.
       // Se actualiza columna por columna para no romper todo si alguna no existe en ese schema.
       const legacyLocationEntries: Array<[string, any]> = [
         ['municipality', normalizedMunicipalityValue || null],
+        ['stateCode', normalizedStateCode || null],
         ['country', normalizedStateCode || null],
         ['city', normalizedMunicipality || null],
         ['state', normalizedState || null],
@@ -704,6 +710,8 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
         ['contactNumber', normalizedContactNumber || null],
         ['checkInTime', normalizedCheckInTime || null],
         ['checkinTime', normalizedCheckInTime || null],
+        ['checkOutTime', normalizedCheckOutTime || null],
+        ['checkoutTime', normalizedCheckOutTime || null],
       ];
 
       for (const [column, value] of legacyLocationEntries) {
@@ -762,7 +770,7 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
       }
 
       setStep(1);
-      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', checkInTime: '', contactNumber: '', country: '', lat: '', lng: '', photo: '' });
+      setPropertyData({ title: '', description: '', price: '', guests: 0, bedrooms: 0, bathrooms: 0, beds: 0, address: '', city: '', state: '', checkInTime: '', checkOutTime: '', contactNumber: '', stateCode: '', lat: '', lng: '', photo: '' });
       setSelectedCategory(null);
       setSelectedAmenities([]);
       Alert.alert(
@@ -955,6 +963,16 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
               </Text>
               <Feather name="clock" size={16} color="#64748b" />
             </TouchableOpacity>
+            <Text style={s.inputLabel}>Hora de salida</Text>
+            <TouchableOpacity
+              style={s.selectInput}
+              onPress={() => setShowCheckOutPicker(true)}
+            >
+              <Text style={propertyData.checkOutTime ? s.selectValue : s.selectPlaceholder}>
+                {propertyData.checkOutTime || 'Seleccione una hora'}
+              </Text>
+              <Feather name="clock" size={16} color="#64748b" />
+            </TouchableOpacity>
             <Text style={s.inputLabel}>Número de contacto</Text>
             <TextInput
               placeholder="Ej: +584121234567"
@@ -1125,6 +1143,42 @@ export default function PropertyCreationFlow({ homeId = null, onSaved }: { homeI
                     onPress={() => {
                       set('checkInTime', timeValue);
                       setShowCheckInPicker(false);
+                    }}
+                  >
+                    <Text style={[s.timeOptionText, selected && s.timeOptionTextActive]}>{timeValue}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={showCheckOutPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCheckOutPicker(false)}
+      >
+        <View style={s.modalOverlay}>
+          <View style={s.timePickerCard}>
+            <View style={s.timePickerHeader}>
+              <Text style={s.timePickerTitle}>Selecciona hora de salida</Text>
+              <TouchableOpacity onPress={() => setShowCheckOutPicker(false)}>
+                <Feather name="x" size={18} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={s.timePickerList}>
+              {CHECK_IN_TIME_OPTIONS.map((timeValue) => {
+                const selected = propertyData.checkOutTime === timeValue;
+                return (
+                  <TouchableOpacity
+                    key={timeValue}
+                    style={[s.timeOptionRow, selected && s.timeOptionRowActive]}
+                    onPress={() => {
+                      set('checkOutTime', timeValue);
+                      setShowCheckOutPicker(false);
                     }}
                   >
                     <Text style={[s.timeOptionText, selected && s.timeOptionTextActive]}>{timeValue}</Text>

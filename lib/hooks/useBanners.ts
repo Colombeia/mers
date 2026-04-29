@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
+import { getPublicImageUrl } from "../supabase";
 
 const DEFAULT_PUBLIC_BANNER_TYPES = ["HERO1", "HERO2"] as const;
 
@@ -7,6 +8,7 @@ export interface Banner {
   id: string;
   title: string;
   imageUrl: string;
+  mobileImageUrl?: string;
   url: string;
   tipo: string;
 }
@@ -16,6 +18,13 @@ type RawBanner = {
   title?: string | null;
   titulo?: string | null;
   imageUrl?: string | null;
+  mobileImageUrl?: string | null;
+  mobile_image_url?: string | null;
+  mobileimageurl?: string | null;
+  image_mobile_url?: string | null;
+  imagenMobile?: string | null;
+  imagen_mobile?: string | null;
+  mobileImage?: string | null;
   imagen?: string | null;
   url?: string | null;
   enlace?: string | null;
@@ -63,9 +72,28 @@ const isActiveBanner = (banner: RawBanner, today: Date) => {
 const getBannerType = (banner: RawBanner) =>
   String(banner.tipo ?? banner.type ?? "").trim().toUpperCase();
 
+const normalizeImageValue = (value?: string | null) => {
+  const raw = String(value ?? "").trim().replace(/^['\"]|['\"]$/g, "");
+  if (!raw) return "";
+  return getPublicImageUrl(raw) || raw;
+};
+
 const normalizeBanner = (banner: RawBanner): Banner | null => {
-  const imageUrl = String(banner.imageUrl ?? banner.imagen ?? "").trim();
-  if (!imageUrl) return null;
+  const mobileImageRaw = String(
+    banner.mobileImageUrl ??
+      banner.mobile_image_url ??
+      banner.mobileimageurl ??
+      banner.image_mobile_url ??
+      banner.imagenMobile ??
+      banner.imagen_mobile ??
+      banner.mobileImage ??
+      ""
+  ).trim();
+
+  const imageUrl = normalizeImageValue(banner.imageUrl ?? banner.imagen ?? mobileImageRaw);
+  const mobileImageUrl = normalizeImageValue(mobileImageRaw);
+
+  if (!imageUrl && !mobileImageUrl) return null;
 
   const id = String(banner.id ?? imageUrl);
   const title = String(banner.title ?? banner.titulo ?? "Banner");
@@ -75,7 +103,8 @@ const normalizeBanner = (banner: RawBanner): Banner | null => {
   return {
     id,
     title,
-    imageUrl,
+    imageUrl: imageUrl || mobileImageUrl,
+    mobileImageUrl: mobileImageUrl || undefined,
     url,
     tipo,
   };

@@ -85,7 +85,7 @@ const buildPins = (homes: Home[]): Pin[] =>
     const lat = getHomeLatitude(home);
     const lng = getHomeLongitude(home);
     if (lat !== null && lng !== null) return { home, latitude: lat, longitude: lng };
-    const meta = STATE_METADATA[toStateKey(home.country)];
+    const meta = STATE_METADATA[toStateKey(home.stateCode)];
     if (!meta) return null;
     const o = OFFSETS[i % OFFSETS.length];
     return { home, latitude: meta.latitude + o.lat, longitude: meta.longitude + o.lng };
@@ -209,7 +209,7 @@ export default function MapSearchScreen({ navigation }: MapSearchScreenProps) {
               {selectedHome.title || 'Sin titulo'}
             </Text>
             <Text style={styles.previewLocation} numberOfLines={1}>
-              {getStateLabel(selectedHome.country) || 'Sin estado'}
+              {getStateLabel(selectedHome.stateCode) || 'Sin estado'}
               {selectedHome.municipality ? `, ${selectedHome.municipality}` : ''}
             </Text>
             <View>

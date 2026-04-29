@@ -40,7 +40,7 @@ const getEstadoLabel = (estado: AdminPropertyStatus) => {
 };
 
 const getUbicacion = (propiedad: Home) => {
-  const location = [propiedad.municipality, propiedad.country].filter(Boolean).join(', ');
+  const location = [propiedad.municipality, propiedad.stateCode].filter(Boolean).join(', ');
   if (location) return location;
   if (propiedad.exactAddress) return propiedad.exactAddress;
   return 'Sin ubicación';
@@ -100,7 +100,7 @@ const AdminPropiedadesScreen = () => {
         p.title,
         p.exactAddress,
         p.municipality,
-        p.country,
+        p.stateCode,
         toCategoryNames(p.categoryName).join(' '),
         p.userId,
       ]

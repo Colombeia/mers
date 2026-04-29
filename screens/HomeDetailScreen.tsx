@@ -13,6 +13,7 @@ import {
 import { AnimatedSplash } from '../components';
 import { fetchHomeReviews, HomeReviewStats, ReviewWithUser } from '../lib/mobileApi';
 import { Feather } from '@expo/vector-icons';
+import { getStateNameByCode } from '../constants/venezuelaLocations';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { formatBsFromEuro, useBcvRate } from '../lib/currency';
 import { Home, PublishStatus, Reservation, ReservationStatus, UserRole } from '../types';
@@ -228,6 +229,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
   const total = subtotal;
 
   const canReserve = !!selectedStartDate && !!selectedEndDate && nights > 0;
+  const stateLabel = getStateNameByCode(String(home?.stateCode || '').trim()) || home?.stateCode || 'Estado';
 
   const onPressReserve = async () => {
     if (!home?.id) return;
@@ -329,7 +331,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
     if (!home) return;
     
     try {
-      const message = `Mira esta propiedad en Zerkka!\n\n${home.title}\n${home.description}\n\n€${home.price} por noche\n\n${home.municipality}, ${home.country}`;
+      const message = `Mira esta propiedad en Zerkka!\n\n${home.title}\n${home.description}\n\n€${home.price} por noche\n\n${home.municipality}, ${stateLabel}`;
       
       await Share.share({
         message,
@@ -405,7 +407,7 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
           <View style={styles.locationContainer}>
             <Feather name="map-pin" size={16} color="#64748b" />
             <Text style={styles.locationText}>
-              {home.municipality || 'Ubicación'}, {home.country || 'País'}
+              {home.municipality || 'Ubicación'}, {stateLabel}
             </Text>
           </View>
 
@@ -429,6 +431,16 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Descripción</Text>
             <Text style={styles.description}>{home.description || 'Sin descripción disponible.'}</Text>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Datos de contacto</Text>
+            <View style={styles.contactCard}>
+              <Text style={styles.contactRow}>Dirección: {home.exactAddress || 'No especificada'}</Text>
+              <Text style={styles.contactRow}>Ingreso: {home.checkInTime || 'No especificado'}</Text>
+              <Text style={styles.contactRow}>Salida: {home.checkOutTime || 'No especificado'}</Text>
+              <Text style={styles.contactRow}>Teléfono: {home.contactNumber || 'No especificado'}</Text>
+            </View>
           </View>
 
           <View style={styles.divider} />
@@ -842,6 +854,18 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#475569',
     lineHeight: 22,
+  },
+  contactCard: {
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+    backgroundColor: '#f8fafc',
+  },
+  contactRow: {
+    fontSize: 14,
+    color: '#334155',
   },
   amenitiesGrid: {
     flexDirection: 'row',

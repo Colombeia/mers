@@ -97,10 +97,12 @@ export interface Home {
   guests?: string | null;
   bedrooms?: string | null;
   bathrooms?: string | null;
+  stateCode?: string | null;
   country?: string | null;
   municipality?: string | null;
   exactAddress?: string | null;
   checkInTime?: string | null;
+  checkOutTime?: string | null;
   contactNumber?: string | null;
   photo?: string | null;
   price?: number | null;

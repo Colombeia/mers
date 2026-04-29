@@ -17,6 +17,7 @@ import { Feather } from '@expo/vector-icons';
 import { getPublicImageUrl, supabase } from '../lib/supabase';
 import { fetchCurrentBcvRateInfo, formatBsFromEuro, useBcvRate } from '../lib/currency';
 import ReceiverPaymentStep from '../components/ReceiverPaymentStep';
+import { getStateNameByCode } from '../constants/venezuelaLocations';
 import { Home, PaymentMethod, PaymentStatus, Reservation, ReservationStatus } from '../types';
 import { VENEZUELAN_BANKS, getBankName } from '../constants/banks';
 
@@ -149,6 +150,7 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
   const imageUrl = useMemo(() => {
     return getPublicImageUrl(home?.photo);
   }, [home?.photo]);
+  const stateLabel = getStateNameByCode(String(home?.stateCode || '').trim()) || home?.stateCode || 'Estado';
 
   const updateField = (field: keyof PaymentFormState, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -374,6 +376,10 @@ export default function CheckoutScreen({ route, navigation }: CheckoutScreenProp
         <View style={styles.card}>
           <Text style={styles.cardLabel}>Alojamiento entero</Text>
           <Text style={styles.cardTitle}>{home.title || 'Propiedad'}</Text>
+          <Text style={styles.locationText}>{home.municipality || 'Ubicación'}, {stateLabel}</Text>
+          <Text style={styles.metaText}>Dirección: {home.exactAddress || 'No especificada'}</Text>
+          <Text style={styles.metaText}>Ingreso: {home.checkInTime || 'No especificado'} · Salida: {home.checkOutTime || 'No especificado'}</Text>
+          <Text style={styles.metaText}>Contacto: {home.contactNumber || 'No especificado'}</Text>
           {imageUrl ? <Image source={{ uri: imageUrl }} style={styles.propertyImage} /> : null}
         </View>
 
@@ -635,6 +641,16 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 170,
     borderRadius: 10,
+  },
+  locationText: {
+    fontSize: 16,
+    color: '#475569',
+    marginBottom: 4,
+  },
+  metaText: {
+    fontSize: 14,
+    color: '#64748b',
+    marginBottom: 3,
   },
   sectionTitle: {
     fontSize: 30,

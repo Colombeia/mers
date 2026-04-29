@@ -115,7 +115,7 @@ export default function HostPropertiesScreen({ navigation }: HostPropertiesScree
                   {home.title || 'Sin título'}
                 </Text>
                 <Text style={styles.homeMeta} numberOfLines={1}>
-                  {home.municipality || 'Sin ubicación'}{home.country ? `, ${home.country}` : ''}
+                  {home.municipality || 'Sin ubicación'}{home.stateCode ? `, ${home.stateCode}` : ''}
                 </Text>
                 <View style={styles.rowBottom}>
                   <View>

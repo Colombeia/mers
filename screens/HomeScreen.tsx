@@ -393,16 +393,22 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     return Array.from(uniqueById.values());
   }, [medio1Banners, medio2Banners]);
 
+  const getMiddleBannerImageUrl = useCallback(
+    (banner: (typeof medio1Banners)[number]) => banner.mobileImageUrl || banner.imageUrl,
+    []
+  );
+
   useEffect(() => {
     loadCategories();
   }, []);
 
   useEffect(() => {
     middleBanners.forEach((banner) => {
-      if (!banner.imageUrl) return;
+      const bannerImageUrl = getMiddleBannerImageUrl(banner);
+      if (!bannerImageUrl) return;
 
       Image.getSize(
-        banner.imageUrl,
+        bannerImageUrl,
         (width, height) => {
           if (!width || !height) return;
 
@@ -420,7 +426,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
         }
       );
     });
-  }, [middleBanners]);
+  }, [getMiddleBannerImageUrl, middleBanners]);
 
   useEffect(() => {
     loadCurrentUser();
@@ -797,7 +803,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     const groupedByState = new Map<string, number>();
 
     homes.forEach((home) => {
-      const code = toStateKey(home.country);
+      const code = toStateKey(home.stateCode);
       if (!code) return;
 
       groupedByState.set(code, (groupedByState.get(code) || 0) + 1);
@@ -828,7 +834,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
     if (selectedStateFilter) {
       result = result.filter(
-        (home) => toStateKey(home.country) === selectedStateFilter
+        (home) => toStateKey(home.stateCode) === selectedStateFilter
       );
     }
 
@@ -878,25 +884,15 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
   const filteredHomesForMap = useMemo(() => {
     return filteredHomes
-      .map((home, index) => {
+      .map((home) => {
         const latitude = getHomeLatitude(home);
         const longitude = getHomeLongitude(home);
 
-        if (latitude !== null && longitude !== null) {
-          return { home, latitude, longitude };
+        if (latitude === null || longitude === null) {
+          return null;
         }
 
-        const stateCode = toStateKey(home.country);
-        const stateCoordinates = STATE_METADATA[stateCode];
-        if (!stateCoordinates) return null;
-
-        const offset = getFallbackOffsetByIndex(index);
-
-        return {
-          home,
-          latitude: stateCoordinates.latitude + offset.lat,
-          longitude: stateCoordinates.longitude + offset.lng,
-        };
+        return { home, latitude, longitude };
       })
       .filter(
         (pin): pin is { home: Home; latitude: number; longitude: number } => pin !== null
@@ -1070,7 +1066,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     const otherHomes: Home[] = [];
 
     homes.forEach((home) => {
-      const code = toStateKey(home.country);
+      const code = toStateKey(home.stateCode);
       const regionKey = REGION_CODE_TO_SECTION[code];
 
       if (regionKey) {
@@ -1428,7 +1424,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
           </View>
 
           <Text style={styles.locationText} numberOfLines={1}>
-            {getStateLabel(home.country) || 'Sin estado'}
+            {getStateLabel(home.stateCode) || 'Sin estado'}
             {home.municipality ? `, ${home.municipality}` : ''}
           </Text>
 
@@ -1465,6 +1461,9 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
 
     const hasUrl = !!banner.url?.trim();
     const aspectRatio = middleBannerAspectRatios[banner.id] || 5.2;
+    const bannerImageUrl = getMiddleBannerImageUrl(banner);
+
+    if (!bannerImageUrl) return null;
 
     return (
       <TouchableOpacity
@@ -1479,7 +1478,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
         disabled={!hasUrl}
       >
         <Image
-          source={{ uri: banner.imageUrl }}
+          source={{ uri: bannerImageUrl }}
           style={[styles.middleBannerImage, { aspectRatio }]}
           resizeMode="contain"
         />
@@ -1715,7 +1714,7 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
                           {selectedMapPreviewHome.title || 'Sin titulo'}
                         </Text>
                         <Text style={styles.searchResultsPreviewLocation} numberOfLines={1}>
-                          {getStateLabel(selectedMapPreviewHome.country) || 'Sin estado'}
+                          {getStateLabel(selectedMapPreviewHome.stateCode) || 'Sin estado'}
                           {selectedMapPreviewHome.municipality
                             ? `, ${selectedMapPreviewHome.municipality}`
                             : ''}

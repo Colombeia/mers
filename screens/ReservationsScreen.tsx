@@ -238,7 +238,7 @@ export default function ReservationsScreen({ navigation }: ReservationsScreenPro
                 <View style={styles.row}>
                   <Feather name="map-pin" size={14} color="#64748b" />
                   <Text style={styles.rowText}>
-                    {reservation.home?.municipality || 'Ubicación'}, {reservation.home?.country || 'País'}
+                    {reservation.home?.municipality || 'Ubicación'}, {reservation.home?.stateCode || 'Estado'}
                   </Text>
                 </View>
 

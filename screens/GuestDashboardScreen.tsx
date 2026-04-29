@@ -184,7 +184,7 @@ export default function GuestDashboardScreen({ navigation }: GuestDashboardScree
         <View style={styles.locationRow}>
           <Feather name="map-pin" size={14} color="#64748b" />
           <Text style={styles.locationText} numberOfLines={1}>
-            {home.municipality || 'Sin ubicación'}{home.country ? `, ${home.country}` : ''}
+            {home.municipality || 'Sin ubicación'}{home.stateCode ? `, ${home.stateCode}` : ''}
           </Text>
         </View>
 

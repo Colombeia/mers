@@ -126,7 +126,7 @@ export default function FavoritesScreen({ navigation }: FavoritesScreenProps) {
             {item.title || 'Sin título'}
           </Text>
           <Text style={styles.location} numberOfLines={1}>
-            {item.municipality || 'Ubicación'}, {item.country || 'País'}
+            {item.municipality || 'Ubicación'}, {item.stateCode || 'Estado'}
           </Text>
           <Text style={styles.price}>€{item.price?.toFixed(2) || '0.00'}</Text>
           {formatBsFromEuro(Number(item.price || 0), bcvRate) ? (
