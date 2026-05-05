@@ -105,6 +105,7 @@ export interface Home {
   checkOutTime?: string | null;
   contactNumber?: string | null;
   photo?: string | null;
+  photos?: string[] | null;
   price?: number | null;
   categoryName?: string | string[] | null;
   propertyTypeId?: number | number[] | null;

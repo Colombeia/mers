@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Dimensions,
+  FlatList,
   Image,
   SafeAreaView,
   ScrollView,
@@ -10,6 +12,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+
+const SCREEN_WIDTH = Dimensions.get('window').width;
 import { AnimatedSplash } from '../components';
 import { fetchHomeReviews, HomeReviewStats, ReviewWithUser } from '../lib/mobileApi';
 import { Feather } from '@expo/vector-icons';
@@ -78,6 +82,8 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
   const [isFavorite, setIsFavorite] = useState(false);
   const [guests, setGuests] = useState(1);
   const [reviewStats, setReviewStats] = useState<HomeReviewStats | null>(null);
+  const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
+  const photoFlatListRef = useRef<FlatList>(null);
   const bcvRate = useBcvRate();
 
   const [currentMonth, setCurrentMonth] = useState(
@@ -353,18 +359,84 @@ export default function HomeDetailScreen({ route, navigation }: HomeDetailScreen
     );
   }
 
-  const imageUrl = getPublicImageUrl(home.photo);
+  const allPhotos = useMemo(() => {
+    if (home?.photos && home.photos.length > 0) return home.photos;
+    if (home?.photo) return [home.photo];
+    return [];
+  }, [home]);
+
+  const handlePhotoPrev = () => {
+    if (allPhotos.length <= 1) return;
+    const newIndex = currentPhotoIndex === 0 ? allPhotos.length - 1 : currentPhotoIndex - 1;
+    setCurrentPhotoIndex(newIndex);
+    photoFlatListRef.current?.scrollToIndex({ index: newIndex, animated: true });
+  };
+
+  const handlePhotoNext = () => {
+    if (allPhotos.length <= 1) return;
+    const newIndex = currentPhotoIndex === allPhotos.length - 1 ? 0 : currentPhotoIndex + 1;
+    setCurrentPhotoIndex(newIndex);
+    photoFlatListRef.current?.scrollToIndex({ index: newIndex, animated: true });
+  };
+
+  const imageUrl = getPublicImageUrl(home?.photo);
 
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.imageContainer}>
-          {imageUrl ? (
-            <Image source={{ uri: imageUrl }} style={styles.mainImage} resizeMode="cover" />
+          {allPhotos.length > 0 ? (
+            <FlatList
+              ref={photoFlatListRef}
+              data={allPhotos}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item, index) => `${item}-${index}`}
+              onMomentumScrollEnd={(e) => {
+                const newIndex = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+                setCurrentPhotoIndex(newIndex);
+              }}
+              renderItem={({ item }) => {
+                const url = getPublicImageUrl(item);
+                return (
+                  <Image
+                    source={{ uri: url ?? undefined }}
+                    style={styles.mainImage}
+                    resizeMode="cover"
+                  />
+                );
+              }}
+              style={{ width: SCREEN_WIDTH }}
+            />
           ) : (
             <View style={[styles.mainImage, styles.placeholderImage]}>
               <Feather name="home" size={60} color="#cbd5e1" />
             </View>
+          )}
+
+          {allPhotos.length > 1 && (
+            <>
+              <TouchableOpacity style={styles.photoPrevButton} onPress={handlePhotoPrev}>
+                <Feather name="chevron-left" size={24} color="#fff" />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.photoNextButton} onPress={handlePhotoNext}>
+                <Feather name="chevron-right" size={24} color="#fff" />
+              </TouchableOpacity>
+              <View style={styles.photoCounter}>
+                <Text style={styles.photoCounterText}>
+                  {currentPhotoIndex + 1}/{allPhotos.length}
+                </Text>
+              </View>
+              <View style={styles.dotContainer}>
+                {allPhotos.map((_, idx) => (
+                  <View
+                    key={idx}
+                    style={[styles.dot, idx === currentPhotoIndex && styles.dotActive]}
+                  />
+                ))}
+              </View>
+            </>
           )}
 
           <View style={styles.imageOverlay}>
@@ -743,15 +815,75 @@ const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
     height: 300,
+    overflow: 'hidden',
   },
   mainImage: {
-    width: '100%',
-    height: '100%',
+    width: SCREEN_WIDTH,
+    height: 300,
   },
   placeholderImage: {
     backgroundColor: '#f1f5f9',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  photoPrevButton: {
+    position: 'absolute',
+    left: 12,
+    top: '50%',
+    marginTop: -20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoNextButton: {
+    position: 'absolute',
+    right: 12,
+    top: '50%',
+    marginTop: -20,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  photoCounter: {
+    position: 'absolute',
+    top: 12,
+    right: 16,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+  },
+  photoCounterText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  dotContainer: {
+    position: 'absolute',
+    bottom: 12,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.5)',
+  },
+  dotActive: {
+    backgroundColor: '#fff',
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   imageOverlay: {
     position: 'absolute',
