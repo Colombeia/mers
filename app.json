@@ -2,7 +2,7 @@
   "expo": {
     "name": "Zerkka",
     "slug": "xerkka-mobile",
-    "version": "6.1",
+    "version": "6.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
